@@ -2,8 +2,6 @@
 
 An ad-free home screen for Android TV / Google TV / projectors, built around **Nuvio**, with a full **Live TV guide**. It also includes my Nuvio setup, ad blocking and speed tweaks, and a runbook so **Claude sets it all up for you**.
 
-Built on an XGIMI Horizon S Max (Android TV 11, 1.7 GB RAM). It should work on any Android TV 8+ box or projector.
-
 ![Home](screenshots/01-home.png)
 
 https://github.com/andreasmasieh/MoraTV/raw/main/screenshots/moratv-demo.mp4
