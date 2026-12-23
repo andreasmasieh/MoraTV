@@ -6,16 +6,12 @@ An ad-free home screen for Android TV / Google TV / projectors, built around **N
 
 https://github.com/andreasmasieh/MoraTV/raw/main/screenshots/moratv-demo.mp4
 
-▶️ **[Watch the demo video](screenshots/moratv-demo.mp4)** (3 min: home, memory, NextDNS, Netflix/Prime pages, TV guide)
+▶️ **[Watch the demo video](screenshots/moratv-demo.mp4)** (3 min overview of MoraTV and its TV guide)
 
 | | |
 |---|---|
-| ![Memory](screenshots/02-memory.png) Free memory + which app uses it | ![NextDNS](screenshots/03-nextdns.png) Ads & trackers blocked today |
-| ![Netflix](screenshots/04-netflix-page.png) Netflix page, powered by Nuvio | ![Prime Video](screenshots/05-prime-page.png) Prime Video page |
-| ![TV guide](screenshots/06-tv-guide.png) Live TV guide with live preview | ![Countries](screenshots/07-guide-countries.png) Pick a country |
-| ![Categories](screenshots/08-guide-categories.png) Category filter | ![Languages](screenshots/09-guide-languages.png) Language filter |
-| ![Overlay](screenshots/10-guide-overlay.png) See-through guide while watching | ![Nuvio home](screenshots/11-nuvio-home.png) Nuvio home with the kit's layout |
-| ![Nuvio Discover](screenshots/12-nuvio-discover.png) Nuvio Discover collection | ![Nuvio streaming services](screenshots/13-nuvio-streaming-services.png) Nuvio Streaming Services collection |
+| ![Settings](screenshots/02-setting.png) MoraTV settings | ![Netflix](screenshots/03-netflix-page.png) Netflix page, powered by Nuvio |
+| ![Prime Video](screenshots/04-prime-page.png) Prime Video page | ![TV guide](screenshots/05-tv-guide.png) Live TV guide with live preview |
 
 ## What's inside
 
