@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.horizon.home"
+    package="com.moratv.home"
     android:versionCode="4"
-    android:versionName="2.0">
+    android:versionName="1.0">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
 
@@ -29,12 +29,11 @@
         </intent>
         <package android:name="com.nuvio.tv" />
         <package android:name="com.xgimi.xhplayer" />
-        <package android:name="com.xgimi.atmosphere" />
         <package android:name="com.google.android.tvlauncher" />
     </queries>
 
     <application
-        android:label="Horizon Home"
+        android:label="MoraTV"
         android:icon="@drawable/icon"
         android:banner="@drawable/banner"
         android:allowBackup="false"
@@ -91,7 +90,7 @@
             android:name=".GuideActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:taskAffinity="com.horizon.home.guide"
+            android:taskAffinity="com.moratv.home.guide"
             android:label="Live TV"
             android:screenOrientation="landscape"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode">
@@ -99,14 +98,14 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="horizon" android:host="guide" />
+                <data android:scheme="moratv" android:host="guide" />
             </intent-filter>
         </activity>
 
         <activity
             android:name=".SettingsActivity"
             android:exported="true"
-            android:label="Horizon Home settings"
+            android:label="MoraTV settings"
             android:theme="@style/Settings"
             android:excludeFromRecents="true"
             android:screenOrientation="landscape"

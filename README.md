@@ -1,4 +1,4 @@
-# Horizon Home Kit
+# MoraTV
 
 An ad-free home screen for Android TV / Google TV / projectors, built around **Nuvio**, with a full **Live TV guide**. It also includes my Nuvio setup, ad blocking and speed tweaks, and a runbook so **Claude sets it all up for you**.
 
@@ -6,9 +6,9 @@ Built on an XGIMI Horizon S Max (Android TV 11, 1.7 GB RAM). It should work on a
 
 ![Home](screenshots/01-home.png)
 
-https://github.com/jyotiprakash101/horizon-home-kit/raw/main/screenshots/horizon-demo.mp4
+https://github.com/andreasmasieh/MoraTV/raw/main/screenshots/moratv-demo.mp4
 
-▶️ **[Watch the demo video](screenshots/horizon-demo.mp4)** (3 min: home, memory, NextDNS, Netflix/Prime pages, TV guide)
+▶️ **[Watch the demo video](screenshots/moratv-demo.mp4)** (3 min: home, memory, NextDNS, Netflix/Prime pages, TV guide)
 
 | | |
 |---|---|
@@ -21,7 +21,7 @@ https://github.com/jyotiprakash101/horizon-home-kit/raw/main/screenshots/horizon
 
 ## What's inside
 
-**Horizon Home** (`launcher/`): a home screen app, about 160 MB in memory.
+**MoraTV** (`launcher/`): a home screen app, about 160 MB in memory.
 - **No ads or promoted rows.** It opens on what you were watching, with a big artwork backdrop.
 - **Continue watching** from Nuvio, with time left and "done by 10:32 PM".
 - **Streaming services** row (Netflix, Prime Video, Apple TV, Hulu, AMC+, Crave…). Each opens a Nuvio-powered page: big title art, then the service's Top 10 and its popular and new movies and series. Picking a title opens it in Nuvio.
@@ -33,8 +33,8 @@ https://github.com/jyotiprakash101/horizon-home-kit/raw/main/screenshots/horizon
   - Picks the sharpest version of each stream (up to 1080p).
 - **Top bar:** free memory, with per-app memory and a "free up" button. Also ads blocked today (NextDNS), clock and weather.
 - **Settings on the TV itself** (no PC needed): ad blocking, animation speed, Google TV recommendations, power button. Each change has an undo.
-- **Switch back to the Google TV home any time** from Horizon's settings on the TV (or `use-original-home.bat` from the PC), and back to Horizon again.
-- The remote's **Home button** always brings you to Horizon. The top bar has HDMI input and Wi-Fi shortcuts.
+- **Switch back to the Google TV home any time** from MoraTV's settings on the TV (or `use-original-home.bat` from the PC), and back to MoraTV again.
+- The remote's **Home button** always brings you to MoraTV. The top bar has HDMI input and Wi-Fi shortcuts.
 
 **Live TV addon** (`livetv-addon/`): a Nuvio/Stremio addon you host free on Cloudflare.
 - About 15,500 channels in 180 countries; about 7,500 have a TV guide.
@@ -51,7 +51,7 @@ https://github.com/jyotiprakash101/horizon-home-kit/raw/main/screenshots/horizon
 
 1. Download this repo (Code → Download ZIP) and unzip it on your Windows PC.
 2. Open the Claude desktop app, connect that folder, and say:
-   > Set up Horizon Home Kit on my TV using SETUP-WITH-CLAUDE.md
+   > Set up MoraTV on my TV using SETUP-WITH-CLAUDE.md
 3. Claude asks which parts you want and for the keys only you have:
    - a free TMDB key;
    - optionally a NextDNS profile;
@@ -67,11 +67,11 @@ Your keys only go into `windows/config.bat` on your PC and into your own addon l
 2. `windows/get-adb.bat`, then `find-projector.bat`, then `setup-config.bat` (asks for the address and optional keys, and writes `config.bat` for you).
    - **Android 11+ / Google TV** (Mi Box S 2nd gen, Chromecast with Google TV, newer TVs) have *Wireless debugging* instead of *Network debugging*: run `pair-device.bat` first, it pairs with the code shown on the TV and saves the address.
 3. Live TV: follow `livetv-addon/README.md` (a 5-minute Cloudflare deploy). Add the link to Nuvio and to `config.bat`.
-4. Download `HorizonHome.apk` from **Releases → latest** into `windows/`, then run `install-horizon.bat`.
+4. Download `MoraTV.apk` from **Releases → latest** into `windows/`, then run `install-moratv.bat`.
 5. Nuvio: `nuvio/addons.md` and `nuvio/README.md`.
 6. Optional: `ad-block-on.bat`, `speed-up.bat`, `xgimi-power-full-off.bat`.
 
-**Undo:** `use-original-home.bat` puts your old home screen back. `uninstall-horizon.bat` removes the app. Every tweak has an undo script. Keep the `backup` folder the scripts create.
+**Undo:** `use-original-home.bat` puts your old home screen back. `uninstall-moratv.bat` removes the app. Every tweak has an undo script. Keep the `backup` folder the scripts create.
 
 ## Building the APK
 

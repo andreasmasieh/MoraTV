@@ -5,3 +5,14 @@ windows/platform-tools/
 windows/found-projector.txt
 *.apk
 launcher/build/
+
+# IDE
+.idea/
+*.iml
+
+# signing
+*.keystore
+*.jks
+
+# local temp
+shot_blob.png
