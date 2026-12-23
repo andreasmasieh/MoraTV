@@ -82,7 +82,7 @@ public class SettingsActivity extends Activity {
         super.onResume();
         V.loadTheme(this);
         accent = V.themeAccent;
-        String theme = prefs.getString("theme", "ember");
+        String theme = prefs.getString("theme", "haze");
         if (builtTheme != null && !builtTheme.equals(theme)) build();
         for (Runnable r : refreshers) r.run();
     }
@@ -90,7 +90,7 @@ public class SettingsActivity extends Activity {
     private void build() {
         list.removeAllViews();
         refreshers.clear();
-        builtTheme = prefs.getString("theme", "ember");
+        builtTheme = prefs.getString("theme", "haze");
         themeRow = null;
         panel.setBackground(V.shape(U.alpha(U.mix(V.BG, 0xFFFFFFFF, 0.1f), 0.95f), 20, V.LINE));
 
@@ -100,11 +100,11 @@ public class SettingsActivity extends Activity {
         list.addView(sub, U.llp(U.WRAP, U.WRAP, 0, 8, 0, 6));
 
         section("APPEARANCE & DISPLAY");
-        action("Theme", () -> themeName(), this::nextTheme);
+        selection("Theme", this::themeName, () -> cycleTheme(-1), () -> cycleTheme(1));
         choice("Screen edge margin", "edge", 64, new int[] {48, 64, 80, 96},
                 new String[] {"Small", "Medium", "Large", "Extra large"});
         toggle("Colours from artwork", "The accent glows in the colours of what's on screen", "art_colours", true);
-        action("Home effect", () -> homeEffectName(), this::pickHomeEffect);
+        selection("Home effect", this::homeEffectName, () -> cycleHomeEffect(-1), () -> cycleHomeEffect(1));
         homeRowDropdown();
         toggle("Weather", "Temperature next to the clock (Open-Meteo, no account)", "weather", true);
         toggle("Show greeting", null, U.P_GREET, true);
@@ -516,6 +516,32 @@ public class SettingsActivity extends Activity {
         refresh.run();
     }
 
+    private void selection(String title, final Text value, final Runnable previous, final Runnable next) {
+        final LinearLayout row = rowBase(title, null);
+        if ("Theme".equals(title)) themeRow = row;
+        final TextView val = U.text(this, "", 13, 0xB3FFFFFF, U.REG);
+        val.setMaxWidth(U.s(260));
+        val.setGravity(Gravity.END);
+        row.addView(val, U.llp(U.WRAP, U.WRAP, 12, 0, 0, 0));
+        final Runnable refresh = () -> val.setText((row.hasFocus() ? "‹  " : "") + value.get()
+                + (row.hasFocus() ? "  ›" : ""));
+        refreshers.add(refresh);
+        focusStyle(row, val);
+        View.OnFocusChangeListener base = row.getOnFocusChangeListener();
+        row.setOnFocusChangeListener((v, has) -> { base.onFocusChange(v, has); refresh.run(); });
+        row.setOnKeyListener((v, code, e) -> {
+            if (e.getAction() != KeyEvent.ACTION_DOWN) return false;
+            if (code == KeyEvent.KEYCODE_DPAD_LEFT) previous.run();
+            else if (code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_DPAD_CENTER
+                    || code == KeyEvent.KEYCODE_ENTER) next.run();
+            else return false;
+            refresh.run();
+            return true;
+        });
+        row.setOnClickListener(v -> { next.run(); refresh.run(); });
+        refresh.run();
+    }
+
     interface Text { String get(); }
 
     private static final String TVLAUNCHER = "com.google.android.tvlauncher", TVREC = "com.google.android.tvrecommendations";
@@ -892,19 +918,13 @@ public class SettingsActivity extends Activity {
         return "Off";
     }
 
-    private void pickHomeEffect() {
-        final String[] labels = {"Off", "Snowfall", "Rain \u00b7 when weather reports rain"};
-        int cur = prefs.getInt(U.P_EFFECT, HomeEffect.OFF);
-        if (cur < 0 || cur >= labels.length) cur = HomeEffect.OFF;
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Home effect")
-                .setSingleChoiceItems(labels, cur, (d, which) -> {
-                    prefs.edit().putInt(U.P_EFFECT, which).apply();
-                    for (Runnable r : refreshers) r.run();
-                    d.dismiss();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+    private void cycleHomeEffect(int direction) {
+        int count = 3;
+        int current = prefs.getInt(U.P_EFFECT, HomeEffect.OFF);
+        if (current < 0 || current >= count) current = HomeEffect.OFF;
+        int next = (current + direction + count) % count;
+        prefs.edit().putInt(U.P_EFFECT, next).apply();
+        for (Runnable r : refreshers) r.run();
     }
 
     private static final String[] ROW_KEYS = {"cw", "svc", "apps"};
@@ -1157,16 +1177,17 @@ public class SettingsActivity extends Activity {
     }
 
     private String themeName() {
-        String id = prefs.getString("theme", "ember");
+        String id = prefs.getString("theme", "haze");
         for (String[] t : V.THEMES) if (t[0].equals(id)) return t[1];
-        return "Ember";
+        return "Haze";
     }
 
-    private void nextTheme() {
-        String id = prefs.getString("theme", "ember");
+    private void cycleTheme(int direction) {
+        String id = prefs.getString("theme", "haze");
         int i = 0;
         for (int k = 0; k < V.THEMES.length; k++) if (V.THEMES[k][0].equals(id)) i = k;
-        prefs.edit().putString("theme", V.THEMES[(i + 1) % V.THEMES.length][0]).apply();
+        int next = (i + direction + V.THEMES.length) % V.THEMES.length;
+        prefs.edit().putString("theme", V.THEMES[next][0]).apply();
         V.loadTheme(this);
         accent = V.themeAccent;
         build();

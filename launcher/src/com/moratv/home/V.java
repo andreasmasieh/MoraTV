@@ -27,14 +27,14 @@ import java.util.Map;
 final class V {
     private V() {}
 
-    static int BG = 0xFF15171C;
+    static int BG = 0xFF17131F;
     static final int TEXT = 0xFFF4F5F7;
     static final int INK = 0xFF111318;
     static final int GLASS = 0x14FFFFFF;
     static final int GLASS_STRONG = 0x1FFFFFFF;
     static final int LINE = 0x29FFFFFF;
 
-    /** Themes: id, name, background, accent. "ember" is the Mars-orange house theme. */
+    /** Themes: id, name, background, accent. "haze" is the first-install house theme. */
     static final String[][] THEMES = {
             {"ember", "Ember", "#1B1411", "#FFA45C"},
             {"veil", "Veil", "#15171C", "#D9FF6B"},
@@ -48,17 +48,17 @@ final class V {
     };
 
     static boolean isChristmas(Context c) {
-        return "christmas".equals(U.prefs(c).getString("theme", "ember"));
+        return "christmas".equals(U.prefs(c).getString("theme", "haze"));
     }
 
-    static int themeAccent = 0xFFFFA45C;
+    static int themeAccent = 0xFFC9B8FF;
     /** Accent picked from the current artwork (null = theme accent). */
     static Integer artAccent;
 
     static int accent() { return artAccent != null ? artAccent : themeAccent; }
 
     static void loadTheme(Context c) {
-        String id = U.prefs(c).getString("theme", "ember");
+        String id = U.prefs(c).getString("theme", "haze");
         for (String[] t : THEMES) if (t[0].equals(id)) { BG = Color.parseColor(t[2]); themeAccent = Color.parseColor(t[3]); return; }
     }
 

@@ -158,6 +158,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
     private View getStartedDialog;
     private View getStartedInitialFocus;
+    private View getStartedLauncherButton;
+    private View getStartedHomeButton;
 
     private void maybeShowGetStarted() {
         if (prefs.getBoolean(U.P_SETUP_DONE, false)) return;
@@ -186,30 +188,39 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         sub.setLineSpacing(V.dpf(2), 1f);
         card.addView(sub, lp(U.WRAP, U.WRAP, 0, 8, 0, 18));
 
+        boolean launcherDone = isDefaultLauncher();
+        boolean homeButtonDone = isHomeButtonEnabled();
         card.addView(setupStep("1. Set as default launcher",
                 "Make MoraTV your default home screen so the Home button opens MoraTV.",
-                "Set default launcher", () -> setDefaultLauncher()));
+                "Set default launcher", launcherDone, () -> setDefaultLauncher()));
 
         card.addView(setupStep("2. Set Home button",
                 "Enable the Home button service so MoraTV opens reliably when you press Home.",
-                "Set Home button", () -> setHomeButton()));
+                "Set Home button", homeButtonDone, () -> setHomeButton()));
 
         LinearLayout actions = U.row(this);
         actions.setGravity(Gravity.CENTER);
-        TextView later = V.text(this, "Later", 13, 600, U.alpha(V.TEXT, 0.75f));
+        TextView later = V.text(this, "Later", 13, 600, U.alpha(V.TEXT, 0.65f));
         later.setPadding(V.dp(18), V.dp(10), V.dp(18), V.dp(10));
+        later.setBackground(V.shape(U.alpha(V.TEXT, 0.07f), 12, 0));
         later.setFocusable(true);
         later.setClickable(true);
-        later.setOnFocusChangeListener((v, has) -> later.setTextColor(has ? V.TEXT : U.alpha(V.TEXT, 0.75f)));
+        later.setOnFocusChangeListener((v, has) -> {
+            later.setBackground(V.shape(has ? V.accent() : U.alpha(V.TEXT, 0.07f), 12, 0));
+            later.setTextColor(has ? V.INK : U.alpha(V.TEXT, 0.65f));
+        });
         later.setOnClickListener(v -> dismissGetStarted(false));
         actions.addView(later);
 
         TextView done = V.text(this, "Done", 14, 700, V.INK);
         done.setPadding(V.dp(22), V.dp(10), V.dp(22), V.dp(10));
-        done.setBackground(V.shape(V.accent(), 12, 0));
+        done.setBackground(V.shape(U.alpha(V.TEXT, 0.07f), 12, 0));
         done.setFocusable(true);
         done.setClickable(true);
-        done.setOnFocusChangeListener((v, has) -> done.setBackground(V.shape(has ? 0xFFFFFFFF : V.accent(), 12, 0)));
+        done.setOnFocusChangeListener((v, has) -> {
+            done.setBackground(V.shape(has ? V.accent() : U.alpha(V.TEXT, 0.07f), 12, 0));
+            done.setTextColor(has ? V.INK : U.alpha(V.TEXT, 0.65f));
+        });
         done.setOnClickListener(v -> dismissGetStarted(true));
         actions.addView(done, lp(U.WRAP, U.WRAP, 12, 0, 0, 0));
         card.addView(actions, lp(U.WRAP, U.WRAP, 0, 20, 0, 0));
@@ -221,14 +232,16 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         root.addView(overlay, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
         overlay.bringToFront();
         getStartedDialog = overlay;
-        getStartedInitialFocus = done;
+        getStartedInitialFocus = !launcherDone ? getStartedLauncherButton
+                : !homeButtonDone ? getStartedHomeButton : done;
         overlay.post(this::focusGetStartedDialog);
     }
 
-    private View setupStep(String title, String body, String button, final Runnable action) {
+    private View setupStep(String title, String body, String button, boolean completed, final Runnable action) {
         LinearLayout box = U.col(this);
         box.setPadding(V.dp(16), V.dp(14), V.dp(16), V.dp(14));
         box.setBackground(V.shape(U.alpha(V.TEXT, 0.06f), 14, U.alpha(V.TEXT, 0.12f)));
+        box.setAlpha(completed ? 0.42f : 1f);
         TextView t = V.text(this, title, 15, 700, V.TEXT);
         box.addView(t);
         TextView b = V.text(this, body, 12, 400, U.alpha(V.TEXT, 0.72f));
@@ -236,17 +249,31 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         box.addView(b, lp(U.WRAP, U.WRAP, 0, 6, 0, 10));
         TextView btn = V.text(this, button, 13, 700, V.INK);
         btn.setPadding(V.dp(16), V.dp(9), V.dp(16), V.dp(9));
-        btn.setBackground(V.shape(V.accent(), 10, 0));
-        btn.setFocusable(true);
-        btn.setClickable(true);
-        btn.setOnFocusChangeListener((v, has) -> btn.setBackground(V.shape(has ? 0xFFFFFFFF : V.accent(), 10, 0)));
-        btn.setOnClickListener(v -> action.run());
+        btn.setBackground(V.shape(completed ? U.alpha(V.TEXT, 0.07f) : U.alpha(V.accent(), 0.48f), 10, 0));
+        btn.setTextColor(completed ? U.alpha(V.TEXT, 0.55f) : V.INK);
+        btn.setFocusable(!completed);
+        btn.setClickable(!completed);
+        if (!completed) {
+            btn.setOnFocusChangeListener((v, has) -> btn.setBackground(
+                    V.shape(has ? V.accent() : U.alpha(V.accent(), 0.48f), 10, 0)));
+            btn.setOnClickListener(v -> action.run());
+        }
+        if ("Set default launcher".equals(button)) getStartedLauncherButton = btn;
+        if ("Set Home button".equals(button)) getStartedHomeButton = btn;
         LinearLayout.LayoutParams blp = lp(U.WRAP, U.WRAP, 0, 0, 0, 0);
         blp.gravity = Gravity.START;
         box.addView(btn, blp);
         LinearLayout.LayoutParams lp = lp(U.MATCH, U.WRAP, 0, 0, 0, 10);
         box.setLayoutParams(lp);
         return box;
+    }
+
+    private boolean isDefaultLauncher() {
+        return prefs.getBoolean("setup_default_launcher_adb", false);
+    }
+
+    private boolean isHomeButtonEnabled() {
+        return prefs.getBoolean("setup_home_button_adb", false);
     }
 
     private void dismissGetStarted(boolean done) {
@@ -258,27 +285,48 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         getStartedInitialFocus = null;
     }
 
+    private void refreshGetStartedDialog() {
+        if (getStartedDialog == null) return;
+        if (getStartedDialog.getParent() instanceof ViewGroup) {
+            ((ViewGroup) getStartedDialog.getParent()).removeView(getStartedDialog);
+        }
+        getStartedDialog = null;
+        getStartedInitialFocus = null;
+        showGetStartedDialog();
+    }
+
     private void focusGetStartedDialog() {
         if (getStartedDialog == null || getStartedInitialFocus == null) return;
         getStartedDialog.requestFocus();
         getStartedInitialFocus.requestFocus();
     }
 
+    private boolean inAppAdbSucceeded(String output) {
+        return output != null && output.contains("MORATV_SETUP_OK");
+    }
+
+    private String inAppAdbFailureMessage() {
+        return "waiting".equals(AdbLocal.state)
+                ? "Allow MoraTV in the network debugging prompt, then try again."
+                : "Enable network debugging so MoraTV can run the in-app ADB command.";
+    }
+
     private void setDefaultLauncher() {
+        if (isDefaultLauncher()) {
+            refreshGetStartedDialog();
+            return;
+        }
         Toast.makeText(this, "Setting default launcher...", Toast.LENGTH_SHORT).show();
         U.IO.execute(() -> {
             final String out = AdbLocal.exec(getApplicationContext(),
-                    "cmd package set-home-activity " + getPackageName() + "/.HomeActivity");
+                    "cmd package set-home-activity " + getPackageName() + "/.HomeActivity"
+                            + " && echo MORATV_SETUP_OK");
             U.MAIN.post(() -> {
-                if (out == null) {
-                    try {
-                        startActivity(new Intent(android.provider.Settings.ACTION_HOME_SETTINGS));
-                    } catch (Throwable t) {
-                        Toast.makeText(HomeActivity.this, "Could not set automatically.", Toast.LENGTH_LONG).show();
-                    }
-                } else {
-                    Toast.makeText(HomeActivity.this, "MoraTV set as default launcher", Toast.LENGTH_SHORT).show();
-                }
+                boolean success = inAppAdbSucceeded(out);
+                prefs.edit().putBoolean("setup_default_launcher_adb", success).apply();
+                if (success) Toast.makeText(HomeActivity.this, "MoraTV set as default launcher", Toast.LENGTH_SHORT).show();
+                else Toast.makeText(HomeActivity.this, inAppAdbFailureMessage(), Toast.LENGTH_LONG).show();
+                refreshGetStartedDialog();
             });
         });
     }
@@ -287,14 +335,14 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         Toast.makeText(this, "Setting Home button...", Toast.LENGTH_SHORT).show();
         U.IO.execute(() -> {
             final String out = AdbLocal.exec(getApplicationContext(),
-                    "settings put secure enabled_accessibility_services " + getPackageName() + "/" + getPackageName() + ".HomeButtonService"
-                            + "; settings put secure accessibility_enabled 1");
+                    "settings put secure enabled_accessibility_services " + getPackageName() + "/" + getPackageName()
+                            + ".HomeButtonService && settings put secure accessibility_enabled 1 && echo MORATV_SETUP_OK");
             U.MAIN.post(() -> {
-                if (out == null) {
-                    Toast.makeText(HomeActivity.this, "Could not set automatically.", Toast.LENGTH_LONG).show();
-                } else {
-                    Toast.makeText(HomeActivity.this, "Home button service enabled", Toast.LENGTH_SHORT).show();
-                }
+                boolean success = inAppAdbSucceeded(out);
+                prefs.edit().putBoolean("setup_home_button_adb", success).apply();
+                if (success) Toast.makeText(HomeActivity.this, "Home button service enabled", Toast.LENGTH_SHORT).show();
+                else Toast.makeText(HomeActivity.this, inAppAdbFailureMessage(), Toast.LENGTH_LONG).show();
+                refreshGetStartedDialog();
             });
         });
     }
@@ -322,7 +370,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         super.onResume();
         lastInput = System.currentTimeMillis();
         if (System.currentTimeMillis() - nuvioAt > 10000) loadNuvio();
-        if (getStartedDialog != null) getStartedDialog.post(this::focusGetStartedDialog);
+        if (getStartedDialog != null) refreshGetStartedDialog();
     }
 
     @Override protected void onStop() {
