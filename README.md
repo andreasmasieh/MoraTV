@@ -1,6 +1,6 @@
 # MoraTV
 
-An ad-free home screen for Android TV / Google TV / projectors, built around **Nuvio**, with a full **Live TV guide**. It also includes my Nuvio setup, ad blocking and speed tweaks, and a runbook so **Claude sets it all up for you**.
+MoraTV is a remote-first launcher for Android TV, Google TV, and projectors. It brings installed apps, Nuvio watch progress and streaming discovery, and a full-screen Live TV guide into one home screen, with no sponsored rows. Customize the layout and appearance on the TV; an optional Nuvio/Stremio addon can supply Live TV channels and program data.
 
 ![Home](screenshots/01-home.png)
 
@@ -15,20 +15,14 @@ https://github.com/andreasmasieh/MoraTV/raw/main/screenshots/moratv-demo.mp4
 
 ## What's inside
 
-**MoraTV** (`launcher/`): a home screen app, about 160 MB in memory.
-- **No ads or promoted rows.** It opens on what you were watching, with a big artwork backdrop.
-- **Continue watching** from Nuvio, with time left and "done by 10:32 PM".
-- **Streaming services** row (Netflix, Prime Video, Apple TV, Hulu, AMC+, Crave…). Each opens a Nuvio-powered page: big title art, then the service's Top 10 and its popular and new movies and series. Picking a title opens it in Nuvio.
-- **Your apps** row (Nuvio, YouTube, Prime Video, JioHotstar…) plus All apps.
-- **📺 Live TV guide**, TiviMate-style:
-  - Big live preview at the top; filter by country, category, language and source.
-  - Full screen with channel up/down and a see-through guide.
-  - Favourites, and "Open in Nuvio".
-  - Picks the sharpest version of each stream (up to 1080p).
-- **Top bar:** free memory, with per-app memory and a "free up" button. Also ads blocked today (NextDNS), clock and weather.
-- **Settings on the TV itself** (no PC needed): ad blocking, animation speed, Google TV recommendations, power button. Each change has an undo.
-- **Switch back to the Google TV home any time** from MoraTV's settings on the TV (or `use-original-home.bat` from the PC), and back to MoraTV again.
-- The remote's **Home button** always brings you to MoraTV. The top bar has HDMI input and Wi-Fi shortcuts.
+**MoraTV launcher** (`launcher/`) is the Android app that replaces the TV's home screen.
+- Built for remote control, with large artwork, clear focus states, and horizontal rows for browsing.
+- **Continue Watching** shows Nuvio progress and remaining time, so you can pick up where you left off.
+- **Streaming Services** opens Nuvio-powered pages for services such as Netflix and Prime Video, with featured titles and movie and series collections. Selecting a title opens it in Nuvio.
+- **Apps** gives quick access to installed TV apps and an All Apps view. You can customize which rows appear on the home screen.
+- **Live TV guide** offers a live preview, channel schedules, and filters for country, category, language, and source. It supports favourites, channel up/down, a see-through guide, and opening streams in Nuvio.
+- **Quick status and controls** show memory, clock, weather, and ad-blocking status, with shortcuts for HDMI and Wi-Fi. The memory panel can show app usage and close background apps.
+- **On-TV settings** let you adjust the theme, layout, home effects, and launcher setup. MoraTV can also set itself as the default Home screen and enable its Home button service.
 
 **Live TV addon** (`livetv-addon/`): a Nuvio/Stremio addon you host free on Cloudflare.
 - About 15,500 channels in 180 countries; about 7,500 have a TV guide.
