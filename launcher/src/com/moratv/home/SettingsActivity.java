@@ -1288,7 +1288,7 @@ public class SettingsActivity extends Activity {
         Toast.makeText(this, "Checking for updates\u2026", Toast.LENGTH_SHORT).show();
         U.IO.execute(() -> {
             try {
-                String json = Http.get("https://api.github.com/repos/moratv/moratv/releases/latest");
+                String json = Http.get("https://api.github.com/repos/andreasmasieh/MoraTV/releases/latest");
                 org.json.JSONObject obj = new org.json.JSONObject(json);
                 String tagName = obj.optString("tag_name", "").replaceAll("^v", "");
                 String body = obj.optString("body", "New version available.");
