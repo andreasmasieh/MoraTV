@@ -151,6 +151,15 @@ public class SettingsActivity extends Activity {
                                 + "; am start -n " + getPackageName() + "/.HomeActivity");
             }
         });
+        action("Default launcher", () -> moraTvIsHome() ? "MoraTV (default)" : "Not set to MoraTV", () ->
+                confirmRun("Set MoraTV as default launcher?",
+                        "Makes MoraTV the default Home screen. Uses in-app ADB if needed.",
+                        "cmd package set-home-activity " + getPackageName() + "/.HomeActivity"));
+        action("Home button", () -> "Enable Home button service", () ->
+                confirmRun("Enable Home button service?",
+                        "Enables MoraTV's Home button accessibility service so pressing Home opens MoraTV reliably. Uses in-app ADB if needed.",
+                        "settings put secure enabled_accessibility_services " + getPackageName() + "/" + getPackageName() + ".HomeButtonService"
+                                + "; settings put secure accessibility_enabled 1"));
         action("Ad & tracker blocking", () -> dnsOn() ? "On \u00b7 NextDNS" : "Off", () -> {
             final boolean on = dnsOn();
             confirmRun(on ? "Turn off ad & tracker blocking?" : "Turn ad & tracker blocking back on?",

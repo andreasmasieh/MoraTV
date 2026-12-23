@@ -153,9 +153,154 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         build();
         loadApps();
         Img.trim(this);
+        maybeShowGetStarted();
+    }
+
+    private View getStartedDialog;
+    private View getStartedInitialFocus;
+
+    private void maybeShowGetStarted() {
+        if (prefs.getBoolean(U.P_SETUP_DONE, false)) return;
+        showGetStartedDialog();
+    }
+
+    private void showGetStartedDialog() {
+        if (getStartedDialog != null) return;
+        final FrameLayout overlay = new FrameLayout(this);
+        overlay.setBackgroundColor(0xB3000000);
+        overlay.setClickable(true);
+        overlay.setFocusable(true);
+        overlay.setFocusableInTouchMode(true);
+        overlay.setElevation(V.dpf(40));
+
+        LinearLayout card = U.col(this);
+        card.setPadding(V.dp(30), V.dp(26), V.dp(30), V.dp(26));
+        card.setBackground(V.shape(U.alpha(U.mix(V.BG, 0xFFFFFFFF, 0.08f), 0.98f), 24, U.alpha(V.TEXT, 0.18f)));
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        TextView title = V.text(this, "Welcome to MoraTV", 28, 800, V.TEXT);
+        title.setGravity(Gravity.CENTER);
+        card.addView(title);
+        TextView sub = V.text(this, "Let's set up your home screen in two quick steps.", 13, 500, U.alpha(V.TEXT, 0.75f));
+        sub.setGravity(Gravity.CENTER);
+        sub.setLineSpacing(V.dpf(2), 1f);
+        card.addView(sub, lp(U.WRAP, U.WRAP, 0, 8, 0, 18));
+
+        card.addView(setupStep("1. Set as default launcher",
+                "Make MoraTV your default home screen so the Home button opens MoraTV.",
+                "Set default launcher", () -> setDefaultLauncher()));
+
+        card.addView(setupStep("2. Set Home button",
+                "Enable the Home button service so MoraTV opens reliably when you press Home.",
+                "Set Home button", () -> setHomeButton()));
+
+        LinearLayout actions = U.row(this);
+        actions.setGravity(Gravity.CENTER);
+        TextView later = V.text(this, "Later", 13, 600, U.alpha(V.TEXT, 0.75f));
+        later.setPadding(V.dp(18), V.dp(10), V.dp(18), V.dp(10));
+        later.setFocusable(true);
+        later.setClickable(true);
+        later.setOnFocusChangeListener((v, has) -> later.setTextColor(has ? V.TEXT : U.alpha(V.TEXT, 0.75f)));
+        later.setOnClickListener(v -> dismissGetStarted(false));
+        actions.addView(later);
+
+        TextView done = V.text(this, "Done", 14, 700, V.INK);
+        done.setPadding(V.dp(22), V.dp(10), V.dp(22), V.dp(10));
+        done.setBackground(V.shape(V.accent(), 12, 0));
+        done.setFocusable(true);
+        done.setClickable(true);
+        done.setOnFocusChangeListener((v, has) -> done.setBackground(V.shape(has ? 0xFFFFFFFF : V.accent(), 12, 0)));
+        done.setOnClickListener(v -> dismissGetStarted(true));
+        actions.addView(done, lp(U.WRAP, U.WRAP, 12, 0, 0, 0));
+        card.addView(actions, lp(U.WRAP, U.WRAP, 0, 20, 0, 0));
+
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(V.dp(620), U.WRAP, Gravity.CENTER);
+        overlay.addView(card, clp);
+        overlay.setOnClickListener(v -> dismissGetStarted(false));
+        card.setOnClickListener(v -> {});
+        root.addView(overlay, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
+        overlay.bringToFront();
+        getStartedDialog = overlay;
+        getStartedInitialFocus = done;
+        overlay.post(this::focusGetStartedDialog);
+    }
+
+    private View setupStep(String title, String body, String button, final Runnable action) {
+        LinearLayout box = U.col(this);
+        box.setPadding(V.dp(16), V.dp(14), V.dp(16), V.dp(14));
+        box.setBackground(V.shape(U.alpha(V.TEXT, 0.06f), 14, U.alpha(V.TEXT, 0.12f)));
+        TextView t = V.text(this, title, 15, 700, V.TEXT);
+        box.addView(t);
+        TextView b = V.text(this, body, 12, 400, U.alpha(V.TEXT, 0.72f));
+        b.setLineSpacing(V.dpf(2), 1f);
+        box.addView(b, lp(U.WRAP, U.WRAP, 0, 6, 0, 10));
+        TextView btn = V.text(this, button, 13, 700, V.INK);
+        btn.setPadding(V.dp(16), V.dp(9), V.dp(16), V.dp(9));
+        btn.setBackground(V.shape(V.accent(), 10, 0));
+        btn.setFocusable(true);
+        btn.setClickable(true);
+        btn.setOnFocusChangeListener((v, has) -> btn.setBackground(V.shape(has ? 0xFFFFFFFF : V.accent(), 10, 0)));
+        btn.setOnClickListener(v -> action.run());
+        LinearLayout.LayoutParams blp = lp(U.WRAP, U.WRAP, 0, 0, 0, 0);
+        blp.gravity = Gravity.START;
+        box.addView(btn, blp);
+        LinearLayout.LayoutParams lp = lp(U.MATCH, U.WRAP, 0, 0, 0, 10);
+        box.setLayoutParams(lp);
+        return box;
+    }
+
+    private void dismissGetStarted(boolean done) {
+        if (done) prefs.edit().putBoolean(U.P_SETUP_DONE, true).apply();
+        if (getStartedDialog != null && getStartedDialog.getParent() instanceof ViewGroup) {
+            ((ViewGroup) getStartedDialog.getParent()).removeView(getStartedDialog);
+        }
+        getStartedDialog = null;
+        getStartedInitialFocus = null;
+    }
+
+    private void focusGetStartedDialog() {
+        if (getStartedDialog == null || getStartedInitialFocus == null) return;
+        getStartedDialog.requestFocus();
+        getStartedInitialFocus.requestFocus();
+    }
+
+    private void setDefaultLauncher() {
+        Toast.makeText(this, "Setting default launcher...", Toast.LENGTH_SHORT).show();
+        U.IO.execute(() -> {
+            final String out = AdbLocal.exec(getApplicationContext(),
+                    "cmd package set-home-activity " + getPackageName() + "/.HomeActivity");
+            U.MAIN.post(() -> {
+                if (out == null) {
+                    try {
+                        startActivity(new Intent(android.provider.Settings.ACTION_HOME_SETTINGS));
+                    } catch (Throwable t) {
+                        Toast.makeText(HomeActivity.this, "Could not set automatically.", Toast.LENGTH_LONG).show();
+                    }
+                } else {
+                    Toast.makeText(HomeActivity.this, "MoraTV set as default launcher", Toast.LENGTH_SHORT).show();
+                }
+            });
+        });
+    }
+
+    private void setHomeButton() {
+        Toast.makeText(this, "Setting Home button...", Toast.LENGTH_SHORT).show();
+        U.IO.execute(() -> {
+            final String out = AdbLocal.exec(getApplicationContext(),
+                    "settings put secure enabled_accessibility_services " + getPackageName() + "/" + getPackageName() + ".HomeButtonService"
+                            + "; settings put secure accessibility_enabled 1");
+            U.MAIN.post(() -> {
+                if (out == null) {
+                    Toast.makeText(HomeActivity.this, "Could not set automatically.", Toast.LENGTH_LONG).show();
+                } else {
+                    Toast.makeText(HomeActivity.this, "Home button service enabled", Toast.LENGTH_SHORT).show();
+                }
+            });
+        });
     }
 
     @Override protected void onStart() {
+
         super.onStart();
         started = true;
         lastInput = System.currentTimeMillis();
@@ -177,6 +322,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         super.onResume();
         lastInput = System.currentTimeMillis();
         if (System.currentTimeMillis() - nuvioAt > 10000) loadNuvio();
+        if (getStartedDialog != null) getStartedDialog.post(this::focusGetStartedDialog);
     }
 
     @Override protected void onStop() {
@@ -224,6 +370,26 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         lastInput = System.currentTimeMillis();
+        if (getStartedDialog != null && e.getAction() == KeyEvent.ACTION_DOWN
+                && (e.getKeyCode() == KeyEvent.KEYCODE_BACK || e.getKeyCode() == KeyEvent.KEYCODE_ESCAPE)) {
+            dismissGetStarted(false);
+            return true;
+        }
+        if (getStartedDialog != null && isDpadDirection(e.getKeyCode())) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN) {
+                View focused = getCurrentFocus();
+                if (!isDescendantOf(focused, getStartedDialog)) {
+                    focusGetStartedDialog();
+                } else {
+                    int direction = directionFor(e.getKeyCode());
+                    ViewGroup dialog = (ViewGroup) getStartedDialog;
+                    View next = android.view.FocusFinder.getInstance()
+                            .findNextFocus(dialog, focused, direction);
+                    if (next != null && isDescendantOf(next, getStartedDialog)) next.requestFocus();
+                }
+            }
+            return true;
+        }
         if (panel != null && panel.getAlpha() > 0.5f) {
             int k = e.getKeyCode();
             if (isDpadDirection(k)) {

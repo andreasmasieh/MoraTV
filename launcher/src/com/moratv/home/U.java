@@ -49,6 +49,7 @@ final class U {
     static final String P_GLASS = "glass";
     static final String P_SOUND = "scene_sound";
     static final String P_EFFECT = "home_effect";       // 0 off, 1 snow, 2 rain when weather reports rain
+    static final String P_SETUP_DONE = "setup_done";
 
     static final String MODE_SCENES = "scenes";
     static final String MODE_NUVIO = "nuvio";
