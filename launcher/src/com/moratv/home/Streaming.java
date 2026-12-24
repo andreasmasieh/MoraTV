@@ -328,6 +328,14 @@ final class Streaming {
             return Apps.launchPackage(c, pkg);
         } else {
             String pkg = U.NUVIO;
+            PackageManager pm = c.getPackageManager();
+            for (String candidate : new String[] {U.NUVIO, "com.nuvio.tv"}) {
+                try {
+                    pm.getPackageInfo(candidate, 0);
+                    pkg = candidate;
+                    break;
+                } catch (Throwable ignored) {}
+            }
             List<String> links = new ArrayList<>();
             if (it.tmdbId > 0) {
                 links.add("nuvio://tmdb/" + it.type + "/" + it.tmdbId);

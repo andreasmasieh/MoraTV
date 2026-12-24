@@ -266,7 +266,7 @@ final class ContinueWatchlist {
         String p = pkg.toLowerCase(Locale.ROOT);
         String[] aliases = p.contains("stremio")
                 ? new String[] {"com.stremio.one", "com.stremio.app", "com.stremio.stremio"}
-                : p.contains("nuvio") ? new String[] {U.NUVIO, "com.nuvio.app"} : null;
+                : p.contains("nuvio") ? new String[] {U.NUVIO, "com.nuvio.tv"} : null;
         if (aliases != null) {
             for (String a : aliases) {
                 long t = prefs.getLong("last_" + a, 0);
@@ -284,7 +284,7 @@ final class ContinueWatchlist {
         String p = pkg.toLowerCase(Locale.ROOT);
         String[] aliases = p.contains("stremio")
                 ? new String[] {"com.stremio.one", "com.stremio.app", "com.stremio.stremio"}
-                : p.contains("nuvio") ? new String[] {U.NUVIO, "com.nuvio.app"} : null;
+                : p.contains("nuvio") ? new String[] {U.NUVIO, "com.nuvio.tv"} : null;
         if (aliases != null) {
             for (String a : aliases) {
                 if (prefs.contains("cw_app_" + a)) return prefs.getBoolean("cw_app_" + a, true);

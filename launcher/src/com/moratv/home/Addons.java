@@ -104,8 +104,10 @@ final class Addons {
 
     static Addon installFromManifestUrl(Context c, String manifestUrl) throws Exception {
         String url = normalize(manifestUrl);
-        String body = get(url);
-        if (body == null) throw new Exception("Could not download manifest");
+        // A Stremio manifest is served from /manifest.json; the addon base path can be a 404.
+        // Keep the normalized base for catalog routes, but fetch the canonical manifest URL.
+        String body = get(manifestUrl(url));
+        if (body == null) throw new Exception("Could not download manifest.json from the addon URL");
         JSONObject m = new JSONObject(body);
         Addon a = new Addon();
         a.url = url;
@@ -155,9 +157,8 @@ final class Addons {
         return u;
     }
 
-    static String manifestUrl(Addon a) {
-        String base = normalize(a.url);
-        return base + "/manifest.json";
+    static String manifestUrl(String baseUrl) {
+        return normalize(baseUrl) + "/manifest.json";
     }
 
     static String catalogUrl(Addon a, Catalog cat) {

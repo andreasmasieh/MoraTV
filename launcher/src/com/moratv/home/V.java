@@ -201,10 +201,15 @@ final class V {
     private static void unclip(View v) {
         if (!(v instanceof android.view.ViewGroup)) return;
         android.view.ViewGroup g = (android.view.ViewGroup) v;
-        g.setClipToPadding(false);
         boolean scrolls = g instanceof android.widget.ScrollView || g instanceof android.widget.HorizontalScrollView
                 || g instanceof android.widget.AbsListView;
-        if (!scrolls) g.setClipChildren(false);
+        // Scroll containers must keep their clipping: with every ancestor unclipped,
+        // clearing clipToPadding here would let scrolled content draw outside the
+        // scroll view's bounds (over neighbouring rows).
+        if (!scrolls) {
+            g.setClipToPadding(false);
+            g.setClipChildren(false);
+        }
         for (int i = 0; i < g.getChildCount(); i++) unclip(g.getChildAt(i));
     }
 

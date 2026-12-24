@@ -37,6 +37,7 @@ import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
+import android.widget.ScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -55,7 +56,7 @@ import java.util.Set;
 
 /**
  * MoraTV, Veil-style: artwork (or a living XGIMI scene) fills the wall, a calm hero tells you
- * what's next, and three pill rows hold Continue watching, Nuvio's streaming services and your apps.
+ * what's next, and three fixed rows hold Continue Watching, streaming services and apps.
  */
 public class HomeActivity extends Activity implements SharedPreferences.OnSharedPreferenceChangeListener {
     private static float EDGE = 64;
@@ -92,9 +93,10 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private int heroToken;
 
     // rows
-    private LinearLayout cwBlock, svcBlock, appsBlock, colLayout, cwRow, svcRow, appsRow;
+    private LinearLayout cwBlock, svcBlock, appsBlock, colLayout, cwRow, svcRow, appsRow, rowContent;
     private final java.util.Map<String, LinearLayout> addonBlocks = new java.util.LinkedHashMap<String, LinearLayout>();
-    private final java.util.Map<String, LinearLayout> addonRows = new java.util.LinkedHashMap<String, LinearLayout>();
+    private ScrollView rowScroll;
+    private FrameLayout rowViewport;
     private TextView svcExtra, appsExtra;
     private String reorderKind, reorderKey;
     private boolean reorderCenterDown;
@@ -593,14 +595,26 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         col.setClipToPadding(false);
         ui.addView(col, U.flp(U.MATCH, U.WRAP, Gravity.BOTTOM, 0, 0, 0, 0));
         colLayout = col;
-        col.setPadding(0, 0, 0, V.dp(22 + (EDGE - 48) / 2));
+        col.setPadding(0, 0, 0, V.dp(12 + (EDGE - 48) / 2));
         buildHero(col);
-        col.addView(space(12));
+        col.addView(space(8));
         buildContinue();
+        col.addView(cwBlock, new LinearLayout.LayoutParams(U.MATCH, U.WRAP));
+        // Rows below Continue Watching live in their own clipped scroller, capped at
+        // two rows tall, so they can never draw over the fixed Continue Watching row.
+        rowScroll = new RowScroller(this);
+        rowScroll.setVerticalScrollBarEnabled(false);
+        rowScroll.setFillViewport(false);
+        rowScroll.setClipChildren(true);
+        rowScroll.setClipToPadding(true);
+        rowContent = U.col(this);
+        rowContent.setPadding(0, V.dp(8), 0, 0);
+        rowScroll.addView(rowContent, new FrameLayout.LayoutParams(U.MATCH, U.WRAP));
+        col.addView(rowScroll, new LinearLayout.LayoutParams(U.MATCH, V.dp(200)));
         buildServices();
         buildApps();
-        buildAddonBlocks(col);
-        arrangeRows(col);
+        buildAddonBlocks();
+        arrangeRows();
         showGreeting();
         updateClock();
         updateNetwork();
@@ -908,7 +922,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         priv.addView(privacyIcon, new LinearLayout.LayoutParams(V.dp(13), V.dp(13)));
         privacyText = V.text(this, "", 10, 500, V.TEXT);
         priv.addView(privacyText, lp(U.WRAP, U.WRAP, 8, 0, 0, 0));
-        priv.setOnClickListener(v -> togglePanel());
+        priv.setOnClickListener(v -> toggleAdBlocking());
         priv.setOnFocusChangeListener((v, has) -> {
             V.stylePill(priv, has, 15, null);
         });
@@ -1571,7 +1585,9 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         h.addView(cwTonight, lp(U.WRAP, U.WRAP, 7, 0, 0, 1));
         cwBlock.addView(h);
         cwRow = row(cwBlock, 11);
-        cwBlock.addView(space(8));
+        cwBlock.addView(space(4));
+        // Reserve the whole fixed row before lower rows are measured or populated.
+        cwBlock.setMinimumHeight(V.dp(96));
         cwBlock.setVisibility(View.GONE);
     }
 
@@ -1583,19 +1599,22 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         svcRow = row(svcBlock, 12);
     }
 
-    private void buildAddonBlocks(LinearLayout col) {
+    private void buildApps() {
+        appsBlock = U.col(this);
+        appsExtra = header(appsBlock, "Apps");
+        appsRow = row(appsBlock, 10);
+    }
+
+    private void buildAddonBlocks() {
         addonBlocks.clear();
-        addonRows.clear();
         for (final Addons.Addon addon : Addons.load(this)) {
             if (!addon.enabled) continue;
             LinearLayout block = U.col(this);
             block.setTag(addon.rowKey());
             TextView extra = header(block, addon.name);
-            extra.setText("addon");
+            extra.setText("add-on");
             LinearLayout r = row(block, 12);
-            r.setTag(12f);
             addonBlocks.put(addon.rowKey(), block);
-            addonRows.put(addon.rowKey(), r);
             loadAddonRow(addon, r);
         }
     }
@@ -1603,8 +1622,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private void loadAddonRow(final Addons.Addon addon, final LinearLayout row) {
         row.removeAllViews();
         U.IO.execute(() -> {
-            final java.util.List<Streaming.Row> rows = Addons.rows(getApplicationContext(), addon);
-            final java.util.List<ContinueWatchlist.Item> items = new java.util.ArrayList<ContinueWatchlist.Item>();
+            final List<Streaming.Row> rows = Addons.rows(getApplicationContext(), addon);
+            final List<ContinueWatchlist.Item> items = new ArrayList<ContinueWatchlist.Item>();
             for (Streaming.Row sr : rows) {
                 if (sr == null || sr.items == null) continue;
                 for (ContinueWatchlist.Item it : sr.items) {
@@ -1621,7 +1640,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                     return;
                 }
                 for (final ContinueWatchlist.Item it : items) {
-                    row.addView(addonTile(it), lp(V.dp(112), V.dp(160), 0, 0, 0, 0));
+                    row.addView(addonTile(it), lp(V.dp(112), V.dp(63), 0, 0, 8, 0));
                 }
             });
         });
@@ -1631,76 +1650,63 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         final FrameLayout t = new FrameLayout(this);
         t.setFocusable(true);
         t.setFocusableInTouchMode(true);
-        V.round(t, 10);
-        t.setBackground(V.shape(0xFF1A1C22, 10, 0));
+        V.round(t, 12);
+        t.setBackground(V.shape(0xFF1A1C22, 12, 0));
         final ImageView iv = V.image(this, ImageView.ScaleType.CENTER_CROP);
         t.addView(iv, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
-        String poster = !TextUtils.isEmpty(it.posterTall) ? it.posterTall : it.poster;
-        if (!TextUtils.isEmpty(poster)) {
-            Img.load(this, Img.sized(poster, "w342"), V.dp(112), b -> { if (b != null) iv.setImageBitmap(b); });
-        }
+        String art = !TextUtils.isEmpty(it.poster) ? it.poster : it.posterTall;
+        if (!TextUtils.isEmpty(art)) Img.load(this, Img.sized(art, "w500"), V.dp(112), b -> { if (b != null) iv.setImageBitmap(b); });
         View shade = Ui.gradient(this, GradientDrawable.Orientation.TOP_BOTTOM, 0x00000000, 0xCC000000);
-        t.addView(shade, U.flp(U.MATCH, V.dp(56), Gravity.BOTTOM));
-        TextView name = V.text(this, it.title, 10, 600, V.TEXT);
-        name.setMaxLines(2);
+        t.addView(shade, U.flp(U.MATCH, V.dp(38), Gravity.BOTTOM));
+        TextView name = V.text(this, it.title, 9.5f, 600, V.TEXT);
+        name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        t.addView(name, U.flp(U.MATCH, U.WRAP, Gravity.BOTTOM, 8, 0, 8, 8));
-
-        final View ring = new View(this);
-        GradientDrawable rg = V.shape(0, 11, 0);
-        rg.setStroke(V.dp(2), V.TEXT);
-        ring.setBackground(new android.graphics.drawable.InsetDrawable(rg, V.dp(1)));
-        ring.setAlpha(0f);
-        t.addView(ring, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
-        t.setOnFocusChangeListener((v, has) -> {
-            t.animate().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f)
-                    .setDuration(170).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
-            ring.animate().alpha(has ? 1f : 0f).setDuration(150).start();
-            if (has) {
-                String sub = !TextUtils.isEmpty(it.meta()) ? it.meta() : "Catalog";
-                setHero("addon:" + it.imdbId, "Addon", it.title, null, sub, 0, it.art(), it.logo);
-            }
-        });
+        t.addView(name, U.flp(U.MATCH, U.WRAP, Gravity.BOTTOM, 7, 0, 7, 6));
+        tileFocus(t);
+        t.setContentDescription(it.title);
         t.setOnClickListener(v -> Streaming.open(this, it));
         return t;
     }
 
-    private void buildApps() {
-        appsBlock = U.col(this);
-        appsExtra = header(appsBlock, "Apps");
-        appsRow = row(appsBlock, 10);
-    }
-
-    private void arrangeRows(LinearLayout col) {
-        if (cwBlock.getParent() instanceof ViewGroup) ((ViewGroup) cwBlock.getParent()).removeView(cwBlock);
-        if (svcBlock.getParent() instanceof ViewGroup) ((ViewGroup) svcBlock.getParent()).removeView(svcBlock);
-        if (appsBlock.getParent() instanceof ViewGroup) ((ViewGroup) appsBlock.getParent()).removeView(appsBlock);
-        for (LinearLayout b : addonBlocks.values()) {
-            if (b.getParent() instanceof ViewGroup) ((ViewGroup) b.getParent()).removeView(b);
-        }
+    private void arrangeRows() {
+        if (colLayout == null || rowContent == null) return;
         String order = prefs.getString("home_row_order", "cw,svc,apps");
         String hidden = prefs.getString("home_row_hidden", "");
+
+        boolean cwEnabled = prefs.getBoolean("home_row_enabled_cw", true) && !hidden.contains("cw");
+        if (cwBlock != null) {
+            boolean hasCw = cwEnabled && !cwItems.isEmpty();
+            cwBlock.setVisibility(hasCw ? View.VISIBLE : View.GONE);
+        }
+
+        rowContent.removeAllViews();
+        int shown = 0;
         String[] parts = order.split(",");
-        boolean first = true;
-        for (String p : parts) {
-            if (hidden.contains(p)) continue;
-            if ("cw".equals(p)) {
-                col.addView(cwBlock, new LinearLayout.LayoutParams(U.MATCH, U.WRAP));
-                first = false;
-            } else if ("svc".equals(p)) {
-                col.addView(svcBlock, new LinearLayout.LayoutParams(U.MATCH, U.WRAP));
-                first = false;
-            } else if ("apps".equals(p)) {
-                if (!first) col.addView(space(8));
-                col.addView(appsBlock, new LinearLayout.LayoutParams(U.MATCH, U.WRAP));
-                first = false;
-            } else if (p.startsWith("addon:")) {
-                LinearLayout b = addonBlocks.get(p);
-                if (b != null) {
-                    col.addView(b, new LinearLayout.LayoutParams(U.MATCH, U.WRAP));
-                    first = false;
-                }
+        for (String key : parts) {
+            if ("cw".equals(key) || hidden.contains(key)) continue;
+            LinearLayout block = null;
+            if ("svc".equals(key)) {
+                if (prefs.getBoolean("home_row_enabled_svc", true)) block = svcBlock;
+            } else if ("apps".equals(key)) {
+                if (prefs.getBoolean("home_row_enabled_apps", true)) block = appsBlock;
+            } else if (key.startsWith("addon:")) {
+                block = addonBlocks.get(key);
             }
+            if (block == null) continue;
+            if (shown > 0) rowContent.addView(space(8));
+            block.setVisibility(View.VISIBLE);
+            rowContent.addView(block, new LinearLayout.LayoutParams(U.MATCH, U.WRAP));
+            shown++;
+        }
+
+        // Continue Watching stays fixed in the main column above the scroller; the
+        // scroller viewport is capped at two rows and clipped to its own bounds,
+        // so rows below can scroll within it but never overlap the fixed row.
+        if (rowScroll != null) {
+            int h = shown == 0 ? 0 : V.dp(96 * Math.min(shown, 2) + 8);
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) rowScroll.getLayoutParams();
+            if (lp != null && lp.height != h) { lp.height = h; rowScroll.setLayoutParams(lp); }
+            rowScroll.setVisibility(shown == 0 ? View.GONE : View.VISIBLE);
         }
     }
 
@@ -1720,6 +1726,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         fillContinue();
         fillServices();
         fillApps();
+        arrangeRows();
         defaultFocusId = cwRow.getChildCount() > 0 ? cwRow.getChildAt(0).getId()
                 : svcRow.getChildCount() > 0 ? svcRow.getChildAt(0).getId()
                 : appsRow.getChildCount() > 0 ? appsRow.getChildAt(0).getId() : View.NO_ID;
@@ -1748,6 +1755,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             for (ContinueWatchlist.Item it : nuvio.continueWatching) if (!cwHidden(it)) cwItems.add(it);
         }
         cwBlock.setVisibility(cwItems.isEmpty() ? View.GONE : View.VISIBLE);
+        if (cwBlock != null) cwBlock.requestLayout();
         int queued = 0;
         for (int i = 0; i < cwItems.size(); i++) {
             final ContinueWatchlist.Item it = cwItems.get(i);
@@ -2429,6 +2437,48 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         return "Encrypted DNS through " + (h != null && h.contains("nextdns") ? "NextDNS" : h) + ": ads and trackers are blocked before they load.";
     }
 
+    /** Runs only from the Home shield button after the user confirms the requested change. */
+    private void toggleAdBlocking() {
+        final boolean currentlyOn = nextDnsOn();
+        final String profile = NextDnsStats.profile(getApplicationContext()).trim();
+        if (!currentlyOn && (TextUtils.isEmpty(profile) || !profile.matches("[A-Za-z0-9]+"))) {
+            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle("Set up ad blocking")
+                    .setMessage("Add your NextDNS profile ID in MoraTV settings before turning ad and tracker blocking on.")
+                    .setPositiveButton("Open settings", (d, w) -> startActivity(new Intent(this, SettingsActivity.class)))
+                    .setNegativeButton("Cancel", null)
+                    .show();
+            return;
+        }
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(currentlyOn ? "Turn off ad & tracker blocking?" : "Turn on ad & tracker blocking?")
+                .setMessage(currentlyOn
+                        ? "The projector goes back to its normal DNS. Ads and trackers will load again."
+                        : "Lookups will be encrypted and filtered by your NextDNS profile.")
+                .setPositiveButton(currentlyOn ? "Turn off" : "Turn on", (d, w) -> {
+                    Toast.makeText(this, "Updating ad blocking…", Toast.LENGTH_SHORT).show();
+                    final String command = currentlyOn
+                            ? "settings delete global private_dns_mode && settings delete global private_dns_specifier && echo MORATV_BLOCKING_OK"
+                            : "settings put global private_dns_specifier " + profile + ".dns.nextdns.io"
+                                    + " && settings put global private_dns_mode hostname && echo MORATV_BLOCKING_OK";
+                    U.IO.execute(() -> {
+                        final String output = AdbLocal.exec(getApplicationContext(), command);
+                        U.MAIN.post(() -> {
+                            if (output != null && output.contains("MORATV_BLOCKING_OK")) {
+                                updatePrivacy();
+                                Toast.makeText(HomeActivity.this,
+                                        currentlyOn ? "Ad blocking turned off" : "Ad blocking turned on",
+                                        Toast.LENGTH_SHORT).show();
+                            } else {
+                                Toast.makeText(HomeActivity.this, inAppAdbFailureMessage(), Toast.LENGTH_LONG).show();
+                            }
+                        });
+                    });
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
     private void updateNetwork() {
         if (wifiIcon == null) return;
         try {
@@ -2512,6 +2562,24 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
      * Rows scroll so the focused card always sits at the left margin (like Google TV / Apple TV),
      * so nothing is ever pushed against the screen edge where the focus ring and scale get clipped.
      */
+    /**
+     * The scroller below Continue Watching. It clips the canvas to its own bounds while
+     * drawing, so scrolled rows are cut off at the viewport edge and can never draw over
+     * the fixed Continue Watching row above, whatever the ancestors' clipping settings are.
+     */
+    static final class RowScroller extends ScrollView {
+        RowScroller(Context c) { super(c); }
+        @Override protected void dispatchDraw(Canvas canvas) {
+            // At dispatchDraw the canvas origin sits at the scrolled content's top-left,
+            // so the viewport in these coordinates is offset by the scroll position.
+            canvas.save();
+            canvas.clipRect(getScrollX(), getScrollY(),
+                    getScrollX() + getWidth(), getScrollY() + getHeight());
+            super.dispatchDraw(canvas);
+            canvas.restore();
+        }
+    }
+
     static final class AnchoredRow extends HorizontalScrollView {
         AnchoredRow(Context c) { super(c); setSmoothScrollingEnabled(true); }
         @Override protected int computeScrollDeltaToGetChildRectOnScreen(android.graphics.Rect r) {
