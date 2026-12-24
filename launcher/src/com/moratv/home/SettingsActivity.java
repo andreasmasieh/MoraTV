@@ -96,7 +96,7 @@ public class SettingsActivity extends Activity {
 
         TextView h = V.text(this, "MoraTV", 26, 800, 0xFFFFFFFF);
         list.addView(h);
-        TextView sub = U.text(this, "Ad-free by design · no tracking · your MoraTV home", 13, 0x99FFFFFF, U.REG);
+        TextView sub = U.text(this, "A personalized home for stream enthusiasts", 13, 0x99FFFFFF, U.REG);
         list.addView(sub, U.llp(U.WRAP, U.WRAP, 0, 8, 0, 6));
 
         section("APPEARANCE & DISPLAY");
@@ -111,12 +111,12 @@ public class SettingsActivity extends Activity {
         action("Your name", () -> prefs.getString(U.P_NAME, ""), this::editName);
 
         section("ARTWORK & WATCHLIST");
-        choice("Change Artwork Every", U.P_HERO_SECS, 12,
+        choice("Change artwork every", U.P_HERO_SECS, 12,
                 new int[] {8, 12, 20, 30, 60}, new String[] {"8 seconds", "12 seconds", "20 seconds", "30 seconds", "1 minute"});
-        choice("Streaming Services Player", "open_player", 0,
+        choice("Streaming services player", "open_player", 0,
                 new int[] {0, 1}, new String[] {"Nuvio", "Stremio"});
         buildContinueWatchList();
-        action("Show Hidden App in Homepage", () -> hiddenCount() + " hidden", this::showHiddenAppsDialog);
+        action("Show hidden app in homepage", () -> hiddenCount() + " hidden", this::showHiddenAppsDialog);
 
         section("AMBIENT DISPLAY & SCREENSAVER");
         choice("Ambient mode after", U.P_AMBIENT_MIN, 3,
@@ -128,8 +128,8 @@ public class SettingsActivity extends Activity {
         buildAddonsSection();
 
         section("LIVE TV & INTEGRATION");
-        action("Open TV guide", () -> "Channels and listings from your Live TV addon", () -> startActivity(new Intent(this, GuideActivity.class)));
-        action("Install Live TV in Nuvio", () -> "Adds the addon with the TV GUIDE link to the Nuvio profile in use", this::installLiveTv);
+        action("Open TV guide", () -> "Channels and listings from your live TV addon", () -> startActivity(new Intent(this, GuideActivity.class)));
+        action("Install Live TV in Nuvio", () -> "Adds the addon with the TV Guide link to the Nuvio profile in use", this::installLiveTv);
 
         section("SYSTEM TWEAKS");
         action("Home screen", () -> moraTvIsHome() ? "MoraTV" : "Google TV", () -> {
@@ -143,7 +143,7 @@ public class SettingsActivity extends Activity {
                                 + "; am start -a android.intent.action.MAIN -c android.intent.category.HOME");
             } else {
                 confirmRun("Make MoraTV your home screen?",
-                        "Switches Google's home off (it stays installed) and makes the Home button open MoraTV.",
+                        "Switches Google's home off (it stays installed) and makes the home button open MoraTV.",
                         "cmd package set-home-activity " + getPackageName() + "/.HomeActivity"
                                 + "; settings put secure enabled_accessibility_services " + getPackageName() + "/" + getPackageName() + ".HomeButtonService"
                                 + "; settings put secure accessibility_enabled 1"
@@ -153,11 +153,11 @@ public class SettingsActivity extends Activity {
         });
         action("Default launcher", () -> moraTvIsHome() ? "MoraTV (default)" : "Not set to MoraTV", () ->
                 confirmRun("Set MoraTV as default launcher?",
-                        "Makes MoraTV the default Home screen. Uses in-app ADB if needed.",
+                        "Makes MoraTV the default home screen. Uses in-app ADB if needed.",
                         "cmd package set-home-activity " + getPackageName() + "/.HomeActivity"));
-        action("Home button", () -> "Enable Home button service", () ->
-                confirmRun("Enable Home button service?",
-                        "Enables MoraTV's Home button accessibility service so pressing Home opens MoraTV reliably. Uses in-app ADB if needed.",
+        action("Home button", () -> "Enable home button service", () ->
+                confirmRun("Enable home button service?",
+                        "Enables MoraTV's home button accessibility service so pressing Home opens MoraTV reliably. Uses in-app ADB if needed.",
                         "settings put secure enabled_accessibility_services " + getPackageName() + "/" + getPackageName() + ".HomeButtonService"
                                 + "; settings put secure accessibility_enabled 1"));
         action("Ad & tracker blocking", () -> dnsOn() ? "On \u00b7 NextDNS" : "Off", () -> {
@@ -170,9 +170,9 @@ public class SettingsActivity extends Activity {
         });
         action("Power button", () -> fullOff() ? "Full shutdown \u00b7 logo on every start" : "Quick standby", () -> {
             final boolean full = fullOff();
-            confirmRun(full ? "Switch Power Off to quick standby?" : "Make Power Off a full shutdown?",
+            confirmRun(full ? "Switch power off to quick standby?" : "Make power off a full shutdown?",
                     full ? "Turning on takes about 2 seconds. The XGIMI logo only plays after a full start (XGIMI does one on every 15th power-off)."
-                         : "Every Power Off uses XGIMI's own shutdown (cover closes). The XGIMI logo plays each time, but starting takes about 30\u201340 seconds.",
+                         : "Every power off uses XGIMI's own shutdown (cover closes). The XGIMI logo plays each time, but starting takes about 30\u201340 seconds.",
                     full ? "settings delete system power_key_definition" : "settings put system power_key_definition 1");
         });
         action("Animation speed", () -> fastAnim() ? "Fast (0.5\u00d7)" : "Normal", () -> {
@@ -192,7 +192,7 @@ public class SettingsActivity extends Activity {
 
         section("ABOUT");
         action("Check for updates", () -> "GitHub releases", this::checkForUpdates);
-        action("About", () -> "Version " + version() + "  ·  Private Home Personalization", null);
+        action("About", () -> "Version " + version() + "  ·  Private home personalization", null);
     }
 
 
@@ -211,35 +211,68 @@ public class SettingsActivity extends Activity {
 
     private void addonRow(final Addons.Addon addon) {
         final LinearLayout header = rowBase(addon.name, null);
-        final TextView val = U.text(this, "", 13, 0xB3FFFFFF, U.REG);
-        val.setMaxWidth(U.s(260));
-        val.setGravity(Gravity.END);
-        header.addView(val, U.llp(U.WRAP, U.WRAP, 12, 0, 0, 0));
+        // Master On/Off switch lives in the header pill itself, right of the title:
+        // tap it (or press Left/Right with the header focused) to toggle the whole
+        // addon; clicking the rest of the header expands/collapses the categories.
+        final View sw = new View(this);
+        final View knob = new View(this);
+        knob.setBackground(U.round(0xFFFFFFFF, 9));
+        final FrameLayout track = new FrameLayout(this);
+        track.setClickable(true);
+        track.addView(sw, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
+        track.addView(knob, U.flp(U.s(18), U.s(18), Gravity.CENTER_VERTICAL | Gravity.START, 3, 0, 3, 0));
+        header.addView(track, U.llp(U.s(44), U.s(24), 12, 0, 0, 0));
+        final TextView arrow = U.text(this, "▼", 11, 0xB3FFFFFF, U.REG);
+        header.addView(arrow, U.llp(U.WRAP, U.WRAP, 8, 0, 0, 0));
 
         final LinearLayout drop = U.col(this);
         drop.setVisibility(View.GONE);
         drop.setPadding(U.s(18), 0, 0, 0);
         list.addView(drop, U.llp(U.MATCH, U.WRAP, 0, 0, 0, 8));
 
+        final Runnable[] refreshHeader = new Runnable[1];
+        refreshHeader[0] = () -> {
+            Addons.Addon fresh = Addons.find(SettingsActivity.this, addon.id);
+            boolean on = (fresh != null ? fresh : addon).enabled;
+            sw.setBackground(U.round(on ? accent : 0x40FFFFFF, 12));
+            knob.setTranslationX(on ? U.f(20) : 0f);
+            arrow.setText(drop.getVisibility() == View.VISIBLE ? "▲" : "▼");
+        };
+        final Runnable toggleAddon = () -> {
+            Addons.Addon fresh = Addons.find(SettingsActivity.this, addon.id);
+            Addons.Addon a = fresh != null ? fresh : addon;
+            a.enabled = !a.enabled;
+            persistAddon(a);
+            updateHomeRowsForAddons();
+            refreshHeader[0].run();
+        };
+        track.setOnClickListener(v -> toggleAddon.run());
+        // D-pad Left/Right on the header flips the switch (like the choice rows);
+        // OK on the header still expands/collapses the category list.
+        header.setOnKeyListener((v, code, e) -> {
+            if (e.getAction() != KeyEvent.ACTION_DOWN) return false;
+            if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                toggleAddon.run();
+                return true;
+            }
+            return false;
+        });
+
         final Runnable[] refreshDrop = new Runnable[1];
         refreshDrop[0] = new Runnable() {
             @Override public void run() {
                 Addons.Addon fresh = Addons.find(SettingsActivity.this, addon.id);
                 final Addons.Addon a = fresh != null ? fresh : addon;
-                val.setText((a.enabled ? "On" : "Off") + (drop.getVisibility() == View.VISIBLE ? "  ▲" : "  ▼"));
+                refreshHeader[0].run();
                 drop.removeAllViews();
 
-                // toggle on/off
-                drop.addView(simpleDropRow(a.enabled ? "Enabled (tap to disable)" : "Disabled (tap to enable)", () -> {
-                    a.enabled = !a.enabled; persistAddon(a); refreshDrop[0].run(); updateHomeRowsForAddons();
-                }), U.llp(U.MATCH, U.WRAP, 0, 0, 0, 6));
-
-                // catalogs
+                // one on/off per category: on shows that category's own row on Home
                 for (int i = 0; i < a.catalogs.size(); i++) {
                     final int idx = i;
                     final Addons.Catalog cat = a.catalogs.get(i);
-                    drop.addView(simpleDropRow((cat.enabled ? "[x] " : "[ ] ") + cat.name, () -> {
-                        cat.enabled = !cat.enabled; persistAddon(a); refreshDrop[0].run();
+                    drop.addView(addonToggleRow(a.catalogTitle(cat), cat.enabled, () -> {
+                        cat.enabled = !cat.enabled; persistAddon(a); updateHomeRowsForAddons(); refreshDrop[0].run();
+                        drop.post(() -> { if (idx < drop.getChildCount()) drop.getChildAt(idx).requestFocus(); });
                     }), U.llp(U.MATCH, U.WRAP, 0, 0, 0, 6));
                 }
 
@@ -255,9 +288,32 @@ public class SettingsActivity extends Activity {
         };
 
         header.setOnClickListener(v -> { drop.setVisibility(drop.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE); refreshDrop[0].run(); });
-        focusStyle(header, val);
-        refreshers.add(() -> { Addons.Addon fresh = Addons.find(SettingsActivity.this, addon.id); final Addons.Addon a = fresh != null ? fresh : addon; val.setText((a.enabled ? "On" : "Off") + (drop.getVisibility() == View.VISIBLE ? "  ▲" : "  ▼")); });
+        focusStyle(header, arrow);
+        refreshers.add(() -> refreshHeader[0].run());
         refreshDrop[0].run();
+    }
+
+    /** Dropdown row with an On/Off switch on the right (per-category toggles). */
+    private LinearLayout addonToggleRow(String label, boolean on, final Runnable onClick) {
+        final LinearLayout row = U.row(this);
+        row.setPadding(U.s(16), U.s(12), U.s(16), U.s(12));
+        row.setFocusable(true);
+        row.setFocusableInTouchMode(true);
+        row.setBackground(U.round(0x08FFFFFF, 12));
+        final TextView tv = U.text(this, label, 14, on ? 0xFFFFFFFF : 0x88FFFFFF, U.REG);
+        row.addView(tv, new LinearLayout.LayoutParams(0, U.WRAP, 1f));
+        FrameLayout track = new FrameLayout(this);
+        View sw = new View(this);
+        sw.setBackground(U.round(on ? accent : 0x40FFFFFF, 12));
+        View knob = new View(this);
+        knob.setBackground(U.round(0xFFFFFFFF, 9));
+        knob.setTranslationX(on ? U.f(20) : 0f);
+        track.addView(sw, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
+        track.addView(knob, U.flp(U.s(18), U.s(18), Gravity.CENTER_VERTICAL | Gravity.START, 3, 0, 3, 0));
+        row.addView(track, U.llp(U.s(44), U.s(24), 16, 0, 0, 0));
+        row.setOnFocusChangeListener((v, has) -> v.setBackground(has ? U.ring(0x20FFFFFF, accent, 2, 12) : U.round(0x08FFFFFF, 12)));
+        row.setOnClickListener(v -> onClick.run());
+        return row;
     }
 
     private LinearLayout simpleDropRow(String text, final Runnable onClick) {
@@ -283,24 +339,55 @@ public class SettingsActivity extends Activity {
         Addons.save(this, list);
     }
 
-    private void updateHomeRowsForAddons() {
-        // ensure addon row keys exist in home_row_order (appended) and remove deleted ones
-        java.util.List<Addons.Addon> installed = Addons.load(this);
+    /**
+     * Expands legacy "addon:<id>" row tokens into that addon's per-category keys and
+     * drops category keys whose addon/catalog no longer exists. Order is preserved.
+     */
+    private java.util.ArrayList<String> migrateRowTokens(java.util.List<String> tokens) {
+        java.util.Map<String, java.util.List<String>> byAddon = new java.util.LinkedHashMap<String, java.util.List<String>>();
         java.util.HashSet<String> valid = new java.util.HashSet<String>();
-        for (Addons.Addon a : installed) valid.add(a.rowKey());
-        String cur = prefs.getString("home_row_order", "cw,svc,apps");
-        java.util.ArrayList<String> order = new java.util.ArrayList<String>();
-        for (String p : cur.split(",")) {
-            String t = p.trim();
-            if (TextUtils.isEmpty(t)) continue;
-            if (t.startsWith("addon:") && !valid.contains(t)) continue;
-            if (!order.contains(t)) order.add(t);
+        for (Addons.Addon a : Addons.load(this)) {
+            java.util.List<String> keys = a.catalogRowKeys();
+            byAddon.put(a.id, keys);
+            valid.addAll(keys);
         }
-        for (String k : new String[] {"cw","svc","apps"}) if (!order.contains(k)) order.add(k);
-        for (Addons.Addon a : installed) if (!order.contains(a.rowKey())) order.add(a.rowKey());
+        java.util.ArrayList<String> out = new java.util.ArrayList<String>();
+        for (String t : tokens) {
+            if (t == null) continue;
+            String tok = t.trim();
+            if (TextUtils.isEmpty(tok)) continue;
+            if (tok.startsWith("addoncat:")) {
+                if (valid.contains(tok) && !out.contains(tok)) out.add(tok);
+            } else if (tok.startsWith("addon:")) {
+                java.util.List<String> keys = byAddon.get(tok.substring("addon:".length()));
+                if (keys != null) for (String k : keys) if (!out.contains(k)) out.add(k);
+            } else if (!out.contains(tok)) {
+                out.add(tok);
+            }
+        }
+        return out;
+    }
+
+    private java.util.List<String> splitTokens(String raw) {
+        java.util.ArrayList<String> out = new java.util.ArrayList<String>();
+        if (raw != null) for (String p : raw.split(",")) { String t = p.trim(); if (!TextUtils.isEmpty(t)) out.add(t); }
+        return out;
+    }
+
+    private void updateHomeRowsForAddons() {
+        // ensure every addon category key exists in home_row_order (appended), expand
+        // legacy per-addon keys, remove deleted ones, and migrate hidden the same way
+        java.util.ArrayList<String> order = migrateRowTokens(splitTokens(prefs.getString("home_row_order", "cw,svc,apps")));
+        for (String k : ROW_KEYS) if (!order.contains(k)) order.add(k);
+        for (Addons.Addon a : Addons.load(this)) {
+            for (String k : a.catalogRowKeys()) if (!order.contains(k)) order.add(k);
+        }
+        java.util.ArrayList<String> hidden = migrateRowTokens(splitTokens(prefs.getString("home_row_hidden", "")));
         StringBuilder sb = new StringBuilder();
         for (int i=0;i<order.size();i++){ if(i>0) sb.append(","); sb.append(order.get(i)); }
-        prefs.edit().putString("home_row_order", sb.toString()).apply();
+        StringBuilder hb = new StringBuilder();
+        for (String k : hidden) { if (!order.contains(k)) continue; if (hb.length() > 0) hb.append(","); hb.append(k); }
+        prefs.edit().putString("home_row_order", sb.toString()).putString("home_row_hidden", hb.toString()).apply();
     }
 
     private View addonDialog;
@@ -351,7 +438,7 @@ public class SettingsActivity extends Activity {
         qrll.gravity = Gravity.CENTER_HORIZONTAL;
         card.addView(qr, qrll);
 
-        TextView urlLabel = V.dim(V.text(this, "LOCAL INSTALL URL", 9, 700, V.TEXT), 0.6f);
+        TextView urlLabel = V.dim(V.text(this, "Local install URL", 9, 700, V.TEXT), 0.6f);
         urlLabel.setGravity(Gravity.CENTER);
         card.addView(urlLabel, U.llp(U.WRAP, U.WRAP, 0, 0, 0, 0));
         final TextView urlText = V.text(this, url, 13, 500, V.accent());
@@ -416,7 +503,7 @@ public class SettingsActivity extends Activity {
     }
     private void installLiveTv() {
         if (GuideActivity.src(this).isEmpty()) {
-            android.widget.Toast.makeText(this, "Set your Live TV addon link first (see the setup guide)", android.widget.Toast.LENGTH_LONG).show();
+            android.widget.Toast.makeText(this, "Set your live TV addon link first (see the setup guide)", android.widget.Toast.LENGTH_LONG).show();
             return;
         }
         String m = GuideActivity.src(this) + "/manifest.json";
@@ -586,7 +673,7 @@ public class SettingsActivity extends Activity {
                             if (out == null) {
                                 Toast.makeText(this, "waiting".equals(AdbLocal.state)
                                         ? "Allow the network debugging prompt on screen, then try again"
-                                        : "Couldn't reach the projector's debugging port. Turn on network debugging in Developer options.",
+                                        : "Couldn't reach the projector's debugging port. Turn on network debugging in developer options.",
                                         Toast.LENGTH_LONG).show();
                             } else {
                                 Toast.makeText(this, "Done", Toast.LENGTH_SHORT).show();
@@ -637,7 +724,7 @@ public class SettingsActivity extends Activity {
             card.addView(Ui.gradient(this, GradientDrawable.Orientation.BOTTOM_TOP, 0xE6000000, 0x33000000, 0x00000000),
                     new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
             LinearLayout txt = U.col(this);
-            final TextView inUse = U.text(this, "✓  IN USE", 10, accent, U.MED);
+            final TextView inUse = U.text(this, "✓  In use", 10, accent, U.MED);
             inUse.setLetterSpacing(0.18f);
             txt.addView(inUse);
             txt.addView(U.text(this, titles[i], 17, 0xFFFFFFFF, U.MED), U.llp(U.WRAP, U.WRAP, 0, 5, 0, 0));
@@ -734,7 +821,7 @@ public class SettingsActivity extends Activity {
     }
 
     private void buildContinueWatchList() {
-        final LinearLayout row = rowBase("Continue Watch List", "Choose which streaming apps feed into your Continue Watching row");
+        final LinearLayout row = rowBase("Continue watch list", "Choose which streaming apps feed into your continue watching row");
         final View sw = new View(this);
         final View knob = new View(this);
         FrameLayout track = new FrameLayout(this);
@@ -928,10 +1015,23 @@ public class SettingsActivity extends Activity {
     }
 
     private static final String[] ROW_KEYS = {"cw", "svc", "apps"};
-    private static final String[] ROW_NAMES = {"Continue Watching", "Streaming Services", "Apps"};
+    private static final String[] ROW_NAMES = {"Continue watching", "Streaming services", "Apps"};
 
     private String rowLabel(String key) {
         for (int i = 0; i < ROW_KEYS.length; i++) if (ROW_KEYS[i].equals(key)) return ROW_NAMES[i];
+        if (key != null && key.startsWith("addoncat:")) {
+            String[] parts = key.substring("addoncat:".length()).split("\\|", 3);
+            if (parts.length == 3) {
+                Addons.Addon a = Addons.find(this, parts[0]);
+                if (a != null) {
+                    for (Addons.Catalog c : a.catalogs) {
+                        if (parts[1].equals(c.type) && parts[2].equals(c.id)) return a.name + " · " + a.catalogTitle(c);
+                    }
+                    return a.name;
+                }
+            }
+            return "Addon category";
+        }
         if (key != null && key.startsWith("addon:")) {
             Addons.Addon a = Addons.find(this, key.substring("addon:".length()));
             return a != null ? a.name : "Addon";
@@ -940,26 +1040,12 @@ public class SettingsActivity extends Activity {
     }
 
     private java.util.List<String> rowOrderList() {
-        String cur = prefs.getString("home_row_order", "cw,svc,apps");
-        java.util.ArrayList<String> out = new java.util.ArrayList<String>();
-        for (String p : cur.split(",")) {
-            String t = p.trim();
-            if (!TextUtils.isEmpty(t)) out.add(t);
-        }
+        java.util.ArrayList<String> out = migrateRowTokens(splitTokens(prefs.getString("home_row_order", "cw,svc,apps")));
         for (String k : ROW_KEYS) if (!out.contains(k)) out.add(k);
         for (Addons.Addon a : Addons.load(this)) {
-            String k = a.rowKey();
-            if (!out.contains(k)) out.add(k);
+            for (String k : a.catalogRowKeys()) if (!out.contains(k)) out.add(k);
         }
-        // remove addon keys that no longer exist
-        java.util.HashSet<String> validAddons = new java.util.HashSet<String>();
-        for (Addons.Addon a : Addons.load(this)) validAddons.add(a.rowKey());
-        java.util.ArrayList<String> filtered = new java.util.ArrayList<String>();
-        for (String k : out) {
-            if (k.startsWith("addon:") && !validAddons.contains(k)) continue;
-            filtered.add(k);
-        }
-        return filtered;
+        return out;
     }
 
     private java.util.Set<String> rowHiddenSet() {
@@ -993,17 +1079,20 @@ public class SettingsActivity extends Activity {
         java.util.List<String> order = rowOrderList();
         java.util.Set<String> hidden = rowHiddenSet();
         StringBuilder sb = new StringBuilder();
+        int shown = 0;
         for (String k : order) {
             if (hidden.contains(k)) continue;
+            if (shown == 3) { sb.append(" · … +").append(order.size() - hidden.size() - 3).append(" more"); break; }
             if (sb.length() > 0) sb.append(" · ");
             sb.append(rowLabel(k));
+            shown++;
         }
         return sb.length() == 0 ? "All hidden" : sb.toString();
     }
 
 
     private void homeRowDropdown() {
-        final LinearLayout header = rowBase("Home Page Row", null);
+        final LinearLayout header = rowBase("Home page row", null);
         final TextView val = U.text(this, "", 13, 0xB3FFFFFF, U.REG);
         val.setMaxWidth(U.s(260));
         val.setGravity(Gravity.END);
@@ -1015,27 +1104,62 @@ public class SettingsActivity extends Activity {
         list.addView(drop, U.llp(U.MATCH, U.WRAP, 0, 0, 0, 8));
 
         final String[] reordering = new String[] {null};
+        final java.util.Set<String> expandedAddons = new java.util.HashSet<String>();
         final Runnable[] refreshDrop = new Runnable[1];
         refreshDrop[0] = new Runnable() {
             @Override public void run() {
                 val.setText(rowOrderName() + (drop.getVisibility() == View.VISIBLE ? "  ▲" : "  ▼"));
                 drop.removeAllViews();
-                final java.util.List<String> order = rowOrderList();
+                final java.util.List<String> flat = rowOrderList();
                 final java.util.Set<String> hidden = rowHiddenSet();
-                for (int i = 0; i < order.size(); i++) {
+                // Group the flat order: top level is Continue Watching / Streaming
+                // Services / Apps plus ONE row per addon; each addon's categories
+                // nest under it and can only be reordered within the addon.
+                final java.util.List<String> top = new java.util.ArrayList<String>();
+                final java.util.Map<String, java.util.List<String>> children =
+                        new java.util.LinkedHashMap<String, java.util.List<String>>();
+                for (String k : flat) {
+                    if (k.startsWith("addoncat:")) {
+                        String aid = addonIdOfCategoryKey(k);
+                        java.util.List<String> kids = children.get(aid);
+                        if (kids == null) {
+                            kids = new java.util.ArrayList<String>();
+                            children.put(aid, kids);
+                            top.add("addon:" + aid);
+                        }
+                        kids.add(k);
+                    } else {
+                        top.add(k);
+                    }
+                }
+                final Runnable saveGrouped = () -> {
+                    java.util.List<String> out = new java.util.ArrayList<String>();
+                    for (String t : top) {
+                        java.util.List<String> kids = t.startsWith("addon:")
+                                ? children.get(t.substring("addon:".length())) : null;
+                        if (kids != null) out.addAll(kids); else out.add(t);
+                    }
+                    saveRows(out, hidden);
+                };
+                final Runnable refresh = refreshDrop[0];
+
+                for (int i = 0; i < top.size(); i++) {
                     final int pos = i;
-                    final String k = order.get(i);
+                    final String k = top.get(i);
+                    final boolean isAddon = k.startsWith("addon:");
+                    final String addonId = isAddon ? k.substring("addon:".length()) : null;
+                    final boolean expanded = isAddon && expandedAddons.contains(addonId);
                     final boolean isReorder = k.equals(reordering[0]);
                     final LinearLayout row = U.row(SettingsActivity.this);
                     row.setPadding(U.s(16), U.s(12), U.s(16), U.s(12));
                     row.setFocusable(true);
                     row.setFocusableInTouchMode(true);
                     row.setBackground(U.round(isReorder ? 0x33F2C94C : 0x08FFFFFF, 12));
-                    final TextView tv = U.text(SettingsActivity.this, rowDisplay(k, hidden.contains(k)), 14, hidden.contains(k) ? 0x88FFFFFF : 0xFFFFFFFF, U.REG);
+                    final String label = "\u2058  " + rowLabel(k) + (isAddon ? (expanded ? "  \u25B2" : "  \u25BC") : "");
+                    final TextView tv = U.text(SettingsActivity.this, label, 14, 0xFFFFFFFF, U.REG);
                     row.addView(tv, new LinearLayout.LayoutParams(0, U.WRAP, 1f));
-                    final TextView hint = U.text(SettingsActivity.this, isReorder ? "Up/Down to move · OK to place" : "Hold to reorder", 11, isReorder ? 0xFFF2C94C : 0x66FFFFFF, U.REG);
+                    final TextView hint = U.text(SettingsActivity.this, isReorder ? "Up/Down to move \u00B7 OK to place" : "Hold to reorder", 11, isReorder ? 0xFFF2C94C : 0x66FFFFFF, U.REG);
                     row.addView(hint);
-                    final Runnable refresh = refreshDrop[0];
                     row.setOnFocusChangeListener((v, has) -> {
                         boolean active = k.equals(reordering[0]);
                         v.setBackground(has ? U.ring(active ? 0x44F2C94C : 0x20FFFFFF, active ? 0xFFF2C94C : accent, 2, 12)
@@ -1044,26 +1168,27 @@ public class SettingsActivity extends Activity {
                     row.setOnClickListener(v -> {
                         if (k.equals(reordering[0])) {
                             reordering[0] = null;
-                            saveRows(order, hidden);
+                            saveGrouped.run();
                             refresh.run();
                             return;
                         }
                         if (reordering[0] != null) return; // finish reorder first
-                        if (hidden.contains(k)) hidden.remove(k); else hidden.add(k);
-                        saveRows(order, hidden);
-                        refresh.run();
+                        if (isAddon) {
+                            if (expandedAddons.contains(addonId)) expandedAddons.remove(addonId);
+                            else expandedAddons.add(addonId);
+                            refresh.run();
+                            drop.post(() -> focusDropTag(drop, k));
+                        } else {
+                            if (hidden.contains(k)) hidden.remove(k); else hidden.add(k);
+                            saveGrouped.run();
+                            refresh.run();
+                        }
                     });
                     row.setOnLongClickListener(v -> {
                         if (reordering[0] == null) {
                             reordering[0] = k;
                             refresh.run();
-                            // restore focus to the reordered item after rebuild
-                            drop.post(() -> {
-                                for (int j = 0; j < drop.getChildCount(); j++) {
-                                    View child = drop.getChildAt(j);
-                                    if (child.getTag() != null && child.getTag().equals(k)) { child.requestFocus(); break; }
-                                }
-                            });
+                            drop.post(() -> focusDropTag(drop, k));
                         } else if (k.equals(reordering[0])) {
                             reordering[0] = null;
                             refresh.run();
@@ -1074,24 +1199,14 @@ public class SettingsActivity extends Activity {
                         if (!k.equals(reordering[0])) return false;
                         if (event.getAction() != android.view.KeyEvent.ACTION_DOWN) return false;
                         if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP && pos > 0) {
-                            String tmp = order.get(pos - 1); order.set(pos - 1, k); order.set(pos, tmp);
-                            saveRows(order, hidden); refresh.run();
-                            drop.post(() -> {
-                                for (int j = 0; j < drop.getChildCount(); j++) {
-                                    View child = drop.getChildAt(j);
-                                    if (child.getTag() != null && child.getTag().equals(k)) { child.requestFocus(); break; }
-                                }
-                            });
+                            String tmp = top.get(pos - 1); top.set(pos - 1, k); top.set(pos, tmp);
+                            saveGrouped.run(); refresh.run();
+                            drop.post(() -> focusDropTag(drop, k));
                             return true;
-                        } else if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN && pos < order.size() - 1) {
-                            String tmp = order.get(pos + 1); order.set(pos + 1, k); order.set(pos, tmp);
-                            saveRows(order, hidden); refresh.run();
-                            drop.post(() -> {
-                                for (int j = 0; j < drop.getChildCount(); j++) {
-                                    View child = drop.getChildAt(j);
-                                    if (child.getTag() != null && child.getTag().equals(k)) { child.requestFocus(); break; }
-                                }
-                            });
+                        } else if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN && pos < top.size() - 1) {
+                            String tmp = top.get(pos + 1); top.set(pos + 1, k); top.set(pos, tmp);
+                            saveGrouped.run(); refresh.run();
+                            drop.post(() -> focusDropTag(drop, k));
                             return true;
                         } else if (keyCode == android.view.KeyEvent.KEYCODE_BACK) {
                             reordering[0] = null; refresh.run(); return true;
@@ -1100,6 +1215,78 @@ public class SettingsActivity extends Activity {
                     });
                     row.setTag(k);
                     drop.addView(row, U.llp(U.MATCH, U.WRAP, 0, 0, 0, 6));
+
+                    if (expanded) {
+                        final java.util.List<String> kids = children.get(addonId);
+                        // Only categories enabled in the addon settings are listed;
+                        // disabled ones keep their place in the saved order.
+                        final java.util.List<String> shownKids = new java.util.ArrayList<String>();
+                        for (String kk : kids) if (isCategoryEnabled(kk)) shownKids.add(kk);
+                        for (int j = 0; j < shownKids.size(); j++) {
+                            final int cpos = j;
+                            final String ck = shownKids.get(j);
+                            final boolean cReorder = ck.equals(reordering[0]);
+                            final LinearLayout crow = U.row(SettingsActivity.this);
+                            crow.setPadding(U.s(36), U.s(12), U.s(16), U.s(12));
+                            crow.setFocusable(true);
+                            crow.setFocusableInTouchMode(true);
+                            crow.setBackground(U.round(cReorder ? 0x33F2C94C : 0x08FFFFFF, 12));
+                            final TextView ctv = U.text(SettingsActivity.this, "\u2058  " + categoryLabel(ck), 14, hidden.contains(ck) ? 0x88FFFFFF : 0xFFFFFFFF, U.REG);
+                            crow.addView(ctv, new LinearLayout.LayoutParams(0, U.WRAP, 1f));
+                            final TextView chint = U.text(SettingsActivity.this, cReorder ? "Up/Down to move \u00B7 OK to place" : "Hold to reorder", 11, cReorder ? 0xFFF2C94C : 0x66FFFFFF, U.REG);
+                            crow.addView(chint);
+                            crow.setOnFocusChangeListener((v, has) -> {
+                                boolean active = ck.equals(reordering[0]);
+                                v.setBackground(has ? U.ring(active ? 0x44F2C94C : 0x20FFFFFF, active ? 0xFFF2C94C : accent, 2, 12)
+                                        : U.round(active ? 0x33F2C94C : 0x08FFFFFF, 12));
+                            });
+                            crow.setOnClickListener(v -> {
+                                if (ck.equals(reordering[0])) {
+                                    reordering[0] = null;
+                                    saveGrouped.run();
+                                    refresh.run();
+                                    return;
+                                }
+                                if (reordering[0] != null) return; // finish reorder first
+                                if (hidden.contains(ck)) hidden.remove(ck); else hidden.add(ck);
+                                saveGrouped.run();
+                                refresh.run();
+                            });
+                            crow.setOnLongClickListener(v -> {
+                                if (reordering[0] == null) {
+                                    reordering[0] = ck;
+                                    refresh.run();
+                                    drop.post(() -> focusDropTag(drop, ck));
+                                } else if (ck.equals(reordering[0])) {
+                                    reordering[0] = null;
+                                    refresh.run();
+                                }
+                                return true;
+                            });
+                            crow.setOnKeyListener((v, keyCode, event) -> {
+                                if (!ck.equals(reordering[0])) return false;
+                                if (event.getAction() != android.view.KeyEvent.ACTION_DOWN) return false;
+                                if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP && cpos > 0) {
+                                    int ia = kids.indexOf(ck), ib = kids.indexOf(shownKids.get(cpos - 1));
+                                    kids.set(ia, shownKids.get(cpos - 1)); kids.set(ib, ck);
+                                    saveGrouped.run(); refresh.run();
+                                    drop.post(() -> focusDropTag(drop, ck));
+                                    return true;
+                                } else if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN && cpos < shownKids.size() - 1) {
+                                    int ia = kids.indexOf(ck), ib = kids.indexOf(shownKids.get(cpos + 1));
+                                    kids.set(ia, shownKids.get(cpos + 1)); kids.set(ib, ck);
+                                    saveGrouped.run(); refresh.run();
+                                    drop.post(() -> focusDropTag(drop, ck));
+                                    return true;
+                                } else if (keyCode == android.view.KeyEvent.KEYCODE_BACK) {
+                                    reordering[0] = null; refresh.run(); return true;
+                                }
+                                return false;
+                            });
+                            crow.setTag(ck);
+                            drop.addView(crow, U.llp(U.MATCH, U.WRAP, 0, 0, 0, 6));
+                        }
+                    }
                 }
             }
         };
@@ -1110,8 +1297,45 @@ public class SettingsActivity extends Activity {
             refreshDrop[0].run();
         });
         focusStyle(header, val);
-        refreshers.add(() -> { val.setText(rowOrderName() + (drop.getVisibility() == View.VISIBLE ? "  ▲" : "  ▼")); });
+        refreshers.add(() -> { val.setText(rowOrderName() + (drop.getVisibility() == View.VISIBLE ? "  \u25B2" : "  \u25BC")); });
         refreshDrop[0].run();
+    }
+
+    private String addonIdOfCategoryKey(String key) {
+        String rest = key.substring("addoncat:".length());
+        int bar = rest.indexOf('|');
+        return bar >= 0 ? rest.substring(0, bar) : rest;
+    }
+
+    /** Category-only title for a child row (no addon prefix), e.g. "Movies". */
+    private String categoryLabel(String key) {
+        String[] parts = key.substring("addoncat:".length()).split("\\|", 3);
+        if (parts.length == 3) {
+            Addons.Addon a = Addons.find(this, parts[0]);
+            if (a != null) for (Addons.Catalog c : a.catalogs) {
+                if (parts[1].equals(c.type) && parts[2].equals(c.id)) return a.catalogTitle(c);
+            }
+        }
+        return rowLabel(key);
+    }
+
+    /** Whether this category is switched on in the addon settings (its Home row exists). */
+    private boolean isCategoryEnabled(String key) {
+        String[] parts = key.substring("addoncat:".length()).split("\\|", 3);
+        if (parts.length == 3) {
+            Addons.Addon a = Addons.find(this, parts[0]);
+            if (a != null) for (Addons.Catalog c : a.catalogs) {
+                if (parts[1].equals(c.type) && parts[2].equals(c.id)) return c.enabled;
+            }
+        }
+        return true;
+    }
+
+    private void focusDropTag(LinearLayout drop, String tag) {
+        for (int j = 0; j < drop.getChildCount(); j++) {
+            View child = drop.getChildAt(j);
+            if (child.getTag() != null && child.getTag().equals(tag)) { child.requestFocus(); break; }
+        }
     }
 
     private void pickRowOrder() {
@@ -1123,7 +1347,7 @@ public class SettingsActivity extends Activity {
         final android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, items);
         android.widget.ListView lv = new android.widget.ListView(this);
         final AlertDialog dlg = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Home Page Row")
+                .setTitle("Home page row")
                 .setView(lv)
                 .setPositiveButton("Done", (d, w) -> { saveRows(order, hidden); Toast.makeText(this, "Home rows updated", Toast.LENGTH_SHORT).show(); })
                 .setNegativeButton("Cancel", null)
@@ -1215,7 +1439,7 @@ public class SettingsActivity extends Activity {
 
         if (!hasHidden) {
             new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                    .setTitle("Hidden App in Homepage")
+                    .setTitle("Hidden app in homepage")
                     .setMessage("No apps are currently hidden.")
                     .setPositiveButton("OK", null)
                     .show();
@@ -1228,7 +1452,7 @@ public class SettingsActivity extends Activity {
         sv.addView(container, new FrameLayout.LayoutParams(U.MATCH, U.WRAP));
 
         final AlertDialog dialog = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Hidden App in Homepage")
+                .setTitle("Hidden app in homepage")
                 .setView(sv)
                 .setNegativeButton("Close", null)
                 .create();
@@ -1355,7 +1579,7 @@ public class SettingsActivity extends Activity {
                         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                                 .setTitle("Update available: v" + remoteVersion)
                                 .setMessage(releaseNotes)
-                                .setPositiveButton("Download & Install", (d, w) -> downloadAndInstallUpdate(downloadUrl, remoteVersion))
+                                .setPositiveButton("Download & install", (d, w) -> downloadAndInstallUpdate(downloadUrl, remoteVersion))
                                 .setNegativeButton("Later", null)
                                 .show();
                     }
@@ -1363,8 +1587,8 @@ public class SettingsActivity extends Activity {
             } catch (Throwable t) {
                 U.MAIN.post(() -> {
                     new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                            .setTitle("Check for Updates")
-                            .setMessage("Could not reach GitHub releases repository yet (App not yet published or offline).\nCurrent version: v" + version())
+                            .setTitle("Check for updates")
+                            .setMessage("Could not reach GitHub releases repository yet (app not yet published or offline).\nCurrent version: v" + version())
                             .setPositiveButton("OK", null)
                             .show();
                 });
@@ -1390,7 +1614,7 @@ public class SettingsActivity extends Activity {
                 dm.enqueue(request);
                 Toast.makeText(this, "Downloading update in background. Check notifications when complete.", Toast.LENGTH_LONG).show();
             } else {
-                Toast.makeText(this, "DownloadManager not available", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Download manager not available", Toast.LENGTH_SHORT).show();
             }
         } catch (Throwable t) {
             Toast.makeText(this, "Failed to start download: " + t.getMessage(), Toast.LENGTH_LONG).show();

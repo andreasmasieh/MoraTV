@@ -109,7 +109,8 @@
         <activity
             android:name=".SettingsActivity"
             android:exported="true"
-            android:label="MoraTV settings"
+            android:label="MoraTV Launcher"
+            android:icon="@drawable/icon"
             android:theme="@style/Settings"
             android:excludeFromRecents="true"
             android:screenOrientation="landscape"

@@ -25,6 +25,9 @@ final class Addons {
         String id;
         String name;
         boolean enabled = true;
+
+        /** Home-row key for this one category of an addon. */
+        String rowKey(String addonId) { return "addoncat:" + addonId + "|" + type + "|" + id; }
         JSONObject toJson() {
             try {
                 JSONObject o = new JSONObject();
@@ -50,6 +53,23 @@ final class Addons {
         final List<Catalog> catalogs = new ArrayList<Catalog>();
 
         String rowKey() { return "addon:" + id; }
+
+        /** Row keys for every category of this addon, in manifest order. */
+        java.util.List<String> catalogRowKeys() {
+            java.util.List<String> out = new java.util.ArrayList<String>();
+            for (Catalog c : catalogs) out.add(c.rowKey(id));
+            return out;
+        }
+
+        /**
+         * Title for this category's own home row. Catalogs often repeat a name across
+         * types (Latest movies and Latest series), so disambiguate those with the type.
+         */
+        String catalogTitle(Catalog cat) {
+            int same = 0;
+            for (Catalog c : catalogs) if (cat.name != null && cat.name.equals(c.name)) same++;
+            return same > 1 ? cat.name + " · " + typeLabel(cat.type) : cat.name;
+        }
 
         JSONObject toJson() {
             try {
@@ -166,22 +186,38 @@ final class Addons {
         return base + "/catalog/" + cat.type + "/" + cat.id + ".json";
     }
 
+    static String typeLabel(String type) {
+        if ("movie".equals(type)) return "Movies";
+        if ("series".equals(type)) return "Series";
+        if ("tv".equals(type)) return "TV";
+        if ("channel".equals(type)) return "Channels";
+        if (type == null || type.isEmpty()) return "Items";
+        return Character.toUpperCase(type.charAt(0)) + type.substring(1);
+    }
+
+    /** Items of just this one category (its own home row). */
+    static List<ContinueWatchlist.Item> fetchCatalogItems(Addon a, Catalog cat) {
+        List<ContinueWatchlist.Item> items = new ArrayList<ContinueWatchlist.Item>();
+        try {
+            String body = get(catalogUrl(a, cat));
+            if (body == null) return items;
+            JSONObject o = new JSONObject(body);
+            JSONArray metas = o.optJSONArray("metas");
+            if (metas == null) return items;
+            return parseMetas(metas, cat.type, a.name);
+        } catch (Throwable t) {
+            Log.w(TAG, "catalog " + a.name + "/" + cat.id, t);
+            return items;
+        }
+    }
+
     static List<Streaming.Row> rows(Context c, Addon a) {
         List<Streaming.Row> out = new ArrayList<Streaming.Row>();
         if (a == null || !a.enabled) return out;
         for (Catalog cat : a.catalogs) {
             if (!cat.enabled) continue;
-            try {
-                String body = get(catalogUrl(a, cat));
-                if (body == null) continue;
-                JSONObject o = new JSONObject(body);
-                JSONArray metas = o.optJSONArray("metas");
-                if (metas == null) continue;
-                List<ContinueWatchlist.Item> items = parseMetas(metas, cat.type, a.name);
-                if (!items.isEmpty()) out.add(new Streaming.Row(cat.name, items));
-            } catch (Throwable t) {
-                Log.w(TAG, "catalog " + a.name + "/" + cat.id, t);
-            }
+            List<ContinueWatchlist.Item> items = fetchCatalogItems(a, cat);
+            if (!items.isEmpty()) out.add(new Streaming.Row(a.catalogTitle(cat), items));
         }
         return out;
     }

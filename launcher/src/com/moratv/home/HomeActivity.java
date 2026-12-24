@@ -1609,33 +1609,33 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         addonBlocks.clear();
         for (final Addons.Addon addon : Addons.load(this)) {
             if (!addon.enabled) continue;
-            LinearLayout block = U.col(this);
-            block.setTag(addon.rowKey());
-            TextView extra = header(block, addon.name);
-            extra.setText("add-on");
-            LinearLayout r = row(block, 12);
-            addonBlocks.put(addon.rowKey(), block);
-            loadAddonRow(addon, r);
+            // Each enabled category gets its own row: "Movies", "Series", and so on.
+            for (final Addons.Catalog cat : addon.catalogs) {
+                if (!cat.enabled) continue;
+                LinearLayout block = U.col(this);
+                block.setTag(cat.rowKey(addon.id));
+                TextView extra = header(block, addon.catalogTitle(cat));
+                extra.setText(addon.name);
+                LinearLayout r = row(block, 12);
+                addonBlocks.put(cat.rowKey(addon.id), block);
+                loadAddonCatalog(addon, cat, r);
+            }
         }
     }
 
-    private void loadAddonRow(final Addons.Addon addon, final LinearLayout row) {
+    private void loadAddonCatalog(final Addons.Addon addon, final Addons.Catalog cat, final LinearLayout row) {
         row.removeAllViews();
         U.IO.execute(() -> {
-            final List<Streaming.Row> rows = Addons.rows(getApplicationContext(), addon);
+            final List<ContinueWatchlist.Item> all = Addons.fetchCatalogItems(addon, cat);
             final List<ContinueWatchlist.Item> items = new ArrayList<ContinueWatchlist.Item>();
-            for (Streaming.Row sr : rows) {
-                if (sr == null || sr.items == null) continue;
-                for (ContinueWatchlist.Item it : sr.items) {
-                    if (it != null) items.add(it);
-                    if (items.size() >= 20) break;
-                }
+            for (ContinueWatchlist.Item it : all) {
+                if (it != null) items.add(it);
                 if (items.size() >= 20) break;
             }
             U.MAIN.post(() -> {
                 row.removeAllViews();
                 if (items.isEmpty()) {
-                    TextView empty = V.dim(V.text(HomeActivity.this, "No items (check addon URL/categories)", 11, 400, V.TEXT), 0.7f);
+                    TextView empty = V.dim(V.text(HomeActivity.this, "No items in this category", 11, 400, V.TEXT), 0.7f);
                     row.addView(empty);
                     return;
                 }
@@ -1684,19 +1684,27 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         String[] parts = order.split(",");
         for (String key : parts) {
             if ("cw".equals(key) || hidden.contains(key)) continue;
-            LinearLayout block = null;
+            java.util.List<LinearLayout> blocks = new ArrayList<LinearLayout>();
             if ("svc".equals(key)) {
-                if (prefs.getBoolean("home_row_enabled_svc", true)) block = svcBlock;
+                if (prefs.getBoolean("home_row_enabled_svc", true)) blocks.add(svcBlock);
             } else if ("apps".equals(key)) {
-                if (prefs.getBoolean("home_row_enabled_apps", true)) block = appsBlock;
+                if (prefs.getBoolean("home_row_enabled_apps", true)) blocks.add(appsBlock);
+            } else if (key.startsWith("addoncat:")) {
+                LinearLayout b = addonBlocks.get(key);
+                if (b != null) blocks.add(b);
             } else if (key.startsWith("addon:")) {
-                block = addonBlocks.get(key);
+                // Legacy per-addon row key: expand to that addon's category rows.
+                String prefix = "addoncat:" + key.substring("addon:".length()) + "|";
+                for (java.util.Map.Entry<String, LinearLayout> e : addonBlocks.entrySet()) {
+                    if (e.getKey().startsWith(prefix)) blocks.add(e.getValue());
+                }
             }
-            if (block == null) continue;
-            if (shown > 0) rowContent.addView(space(8));
-            block.setVisibility(View.VISIBLE);
-            rowContent.addView(block, new LinearLayout.LayoutParams(U.MATCH, U.WRAP));
-            shown++;
+            for (LinearLayout block : blocks) {
+                if (shown > 0) rowContent.addView(space(8));
+                block.setVisibility(View.VISIBLE);
+                rowContent.addView(block, new LinearLayout.LayoutParams(U.MATCH, U.WRAP));
+                shown++;
+            }
         }
 
         // Continue Watching stays fixed in the main column above the scroller; the
