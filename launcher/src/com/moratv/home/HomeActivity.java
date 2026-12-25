@@ -606,7 +606,9 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         rowScroll.setClipChildren(true);
         rowScroll.setClipToPadding(true);
         rowContent = U.col(this);
-        rowContent.setPadding(0, V.dp(8), 0, 0);
+        rowContent.setPadding(0, V.dp(8), 0, V.dp(20));
+        rowContent.setClipChildren(false);
+        rowContent.setClipToPadding(false);
         rowScroll.addView(rowContent, new FrameLayout.LayoutParams(U.MATCH, U.WRAP));
         col.addView(rowScroll, new LinearLayout.LayoutParams(U.MATCH, V.dp(200)));
         buildServices();
