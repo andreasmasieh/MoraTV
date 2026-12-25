@@ -1625,6 +1625,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
     private void loadAddonCatalog(final Addons.Addon addon, final Addons.Catalog cat, final LinearLayout row) {
         row.removeAllViews();
+        final String label = addon.name;
         U.IO.execute(() -> {
             final List<ContinueWatchlist.Item> all = Addons.fetchCatalogItems(addon, cat);
             final List<ContinueWatchlist.Item> items = new ArrayList<ContinueWatchlist.Item>();
@@ -1640,13 +1641,13 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                     return;
                 }
                 for (final ContinueWatchlist.Item it : items) {
-                    row.addView(addonTile(it), lp(V.dp(112), V.dp(63), 0, 0, 8, 0));
+                    row.addView(addonTile(it, label), lp(V.dp(112), V.dp(63), 0, 0, 8, 0));
                 }
             });
         });
     }
 
-    private View addonTile(final ContinueWatchlist.Item it) {
+    private View addonTile(final ContinueWatchlist.Item it, final String label) {
         final FrameLayout t = new FrameLayout(this);
         t.setFocusable(true);
         t.setFocusableInTouchMode(true);
@@ -1662,7 +1663,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.addView(name, U.flp(U.MATCH, U.WRAP, Gravity.BOTTOM, 7, 0, 7, 6));
-        tileFocus(t);
+        tileFocus(t, () -> showItem(it, label));
         t.setContentDescription(it.title);
         t.setOnClickListener(v -> Streaming.open(this, it));
         return t;
@@ -2088,7 +2089,9 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         addToRow(appsRow, all);
     }
 
-    private void tileFocus(final FrameLayout t) {
+    private void tileFocus(final FrameLayout t) { tileFocus(t, null); }
+
+    private void tileFocus(final FrameLayout t, final Runnable onFocus) {
         final View ring = new View(this);
         GradientDrawable rg = V.shape(0, 11, 0);
         rg.setStroke(V.dp(2), V.TEXT);
@@ -2099,6 +2102,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             t.animate().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f)
                     .setDuration(170).setInterpolator(new DecelerateInterpolator()).start();
             ring.animate().alpha(has ? 1f : 0f).setDuration(150).start();
+            if (has && onFocus != null) onFocus.run();
         });
     }
 
