@@ -42,12 +42,15 @@ final class ContinueWatchlist {
 
         /** Wide backdrop art for the full-screen hero (landscape thumb before the portrait poster). */
         String art() {
+            if (!TextUtils.isEmpty(posterTall)) return posterTall;
             if (!TextUtils.isEmpty(thumb)) return thumb;
             if (!TextUtils.isEmpty(poster)) return poster;
             return logo;
         }
 
+        /** Art for card rows (grid items). */
         String cardArt() {
+            if (!TextUtils.isEmpty(posterTall)) return posterTall;
             if (!TextUtils.isEmpty(thumb)) return thumb;
             if (!TextUtils.isEmpty(poster)) return poster;
             return logo;

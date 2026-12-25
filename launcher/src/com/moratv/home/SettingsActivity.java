@@ -1542,9 +1542,10 @@ public class SettingsActivity extends Activity {
         Toast.makeText(this, "Checking for updates\u2026", Toast.LENGTH_SHORT).show();
         U.IO.execute(() -> {
             try {
-                // /releases/latest skips pre-releases; fetch list so beta/pre-release is detected too.
-            String json = Http.get("https://api.github.com/repos/andreasmasieh/MoraTV/releases?per_page=5");
-                org.json.JSONObject obj = new org.json.JSONObject(json);
+                String json = Http.get("https://api.github.com/repos/andreasmasieh/MoraTV/releases?per_page=5");
+                org.json.JSONArray releases = new org.json.JSONArray(json);
+                if (releases.length() == 0) throw new Exception("No releases found");
+                org.json.JSONObject obj = releases.getJSONObject(0);
                 String tagName = obj.optString("tag_name", "").replaceAll("^v", "");
                 String body = obj.optString("body", "New version available.");
                 org.json.JSONArray assets = obj.optJSONArray("assets");
