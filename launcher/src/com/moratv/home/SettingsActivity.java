@@ -14,6 +14,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -110,7 +112,7 @@ public class SettingsActivity extends Activity {
         TextView sub = U.text(this, "A personalized home for stream enthusiasts", 13, 0x99FFFFFF, U.REG);
         list.addView(sub, U.llp(U.WRAP, U.WRAP, 0, 8, 0, 6));
 
-        section("APPEARANCE & DISPLAY");
+        section("APPEARANCE & DISPLAY", Icon.PALETTE);
         selection("Theme", this::themeName, () -> cycleTheme(-1), () -> cycleTheme(1));
         choice("Screen edge margin", "edge", 64, new int[] {48, 64, 80, 96},
                 new String[] {"Small", "Medium", "Large", "Extra large"});
@@ -121,7 +123,7 @@ public class SettingsActivity extends Activity {
         toggle("Show greeting", null, U.P_GREET, true);
         action("Your name", () -> prefs.getString(U.P_NAME, ""), this::editName);
 
-        section("ARTWORK & WATCHLIST");
+        section("ARTWORK & WATCHLIST", Icon.PICTURE);
         choice("Change artwork every", U.P_HERO_SECS, 12,
                 new int[] {8, 12, 20, 30, 60}, new String[] {"8 seconds", "12 seconds", "20 seconds", "30 seconds", "1 minute"});
         choice("Streaming services player", "open_player", 0,
@@ -129,20 +131,20 @@ public class SettingsActivity extends Activity {
         buildContinueWatchList();
         action("Show hidden app in homepage", () -> hiddenCount() + " hidden", this::showHiddenAppsDialog);
 
-        section("AMBIENT DISPLAY & SCREENSAVER");
+        section("AMBIENT DISPLAY & SCREENSAVER", Icon.MOON);
         choice("Ambient mode after", U.P_AMBIENT_MIN, 3,
                 new int[] {0, 1, 3, 5, 10, 20}, new String[] {"Never", "1 minute", "3 minutes", "5 minutes", "10 minutes", "20 minutes"});
         choice("Ambient artwork cycle", U.P_AMBIENT_CYCLE, 2,
                 new int[] {10, 20, 30, 60}, new String[] {"10 seconds", "20 seconds", "30 seconds", "1 minute"});
 
-        section("ADDONS");
+        section("ADDONS", Icon.APPS);
         buildAddonsSection();
 
-        section("LIVE TV & INTEGRATION");
+        section("LIVE TV & INTEGRATION", Icon.TV);
         action("Open TV guide", () -> "Channels and listings from your live TV addon", () -> startActivity(new Intent(this, GuideActivity.class)));
         action("Install Live TV in Nuvio", () -> "Adds the addon with the TV Guide link to the Nuvio profile in use", this::installLiveTv);
 
-        section("SYSTEM TWEAKS");
+        section("SYSTEM TWEAKS", Icon.SLIDERS);
         action("Home screen", () -> HomeSetup.isMoraTvHome(this) ? "MoraTV" : "Google TV", () -> {
             if (HomeSetup.isMoraTvHome(this)) {
                 confirmRun("Go back to the Google TV home screen?",
@@ -200,7 +202,7 @@ public class SettingsActivity extends Activity {
         });
         action("Projector settings", () -> "Picture, keystone, 3D, sound", () -> Apps.start(this, new Intent(Settings.ACTION_SETTINGS)));
 
-        section("ABOUT");
+        section("ABOUT", Icon.INFO);
         action("Check for updates", () -> "GitHub releases", this::checkForUpdates);
         action("About", () -> "Version " + version() + "  ·  Private home personalization", null);
     }
@@ -529,10 +531,20 @@ public class SettingsActivity extends Activity {
 
     // ------------------------------------------------------------------ pieces
 
-    private void section(String title) {
+    private void section(String title, int iconType) {
+        LinearLayout row = U.row(this);
+        FrameLayout badge = new FrameLayout(this);
+        int bs = U.s(28);
+        badge.setBackground(V.shape(U.alpha(accent, 0.18f), 8, 0));
+        Icon icon = new Icon(this, iconType);
+        icon.setColor(accent);
+        int is = U.s(16);
+        badge.addView(icon, new FrameLayout.LayoutParams(is, is, Gravity.CENTER));
+        row.addView(badge, U.llp(bs, bs, 2, 0, 10, 0));
         TextView t = U.text(this, title, 11.5f, accent, U.MED);
         t.setLetterSpacing(0.2f);
-        list.addView(t, U.llp(U.WRAP, U.WRAP, 4, 28, 0, 10));
+        row.addView(t);
+        list.addView(row, U.llp(U.WRAP, U.WRAP, 4, 28, 0, 10));
     }
 
     private LinearLayout rowBase(String title, String subtitle) {
@@ -637,6 +649,39 @@ public class SettingsActivity extends Activity {
         });
         row.setOnClickListener(v -> { next.run(); refresh.run(); });
         refresh.run();
+    }
+
+    /** Four-dot 2x2 grid used as the Home page row dropdown icon. */
+    private static final class DotsIcon extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        DotsIcon(Context c) {
+            super(c);
+            paint.setColor(0xB3FFFFFF);
+            paint.setStyle(Paint.Style.FILL);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        void setDotColor(int color) {
+            if (paint.getColor() == color) return;
+            paint.setColor(color);
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            float w = getWidth(), h = getHeight();
+            float size = Math.min(w, h);
+            if (size <= 0) return;
+            float r = size * 0.135f;
+            float span = size * 0.47f;
+            float start = (size - span) / 2f;
+            float ox = (w - size) / 2f, oy = (h - size) / 2f;
+            float a = start, b = start + span;
+            canvas.drawCircle(ox + a, oy + a, r, paint);
+            canvas.drawCircle(ox + b, oy + a, r, paint);
+            canvas.drawCircle(ox + a, oy + b, r, paint);
+            canvas.drawCircle(ox + b, oy + b, r, paint);
+        }
     }
 
     interface Text { String get(); }
@@ -1110,7 +1155,7 @@ public class SettingsActivity extends Activity {
         final Runnable[] refreshDrop = new Runnable[1];
         refreshDrop[0] = new Runnable() {
             @Override public void run() {
-                val.setText(rowOrderName() + (drop.getVisibility() == View.VISIBLE ? "  ▲" : "  ▼"));
+                val.setText(rowOrderName() + (drop.getVisibility() == View.VISIBLE ? "  \u25B2" : "  \u25BC"));
                 drop.removeAllViews();
                 final java.util.List<String> flat = rowOrderList();
                 final java.util.Set<String> hidden = rowHiddenSet();
@@ -1157,7 +1202,11 @@ public class SettingsActivity extends Activity {
                     row.setFocusable(true);
                     row.setFocusableInTouchMode(true);
                     row.setBackground(U.round(isReorder ? 0x33F2C94C : 0x08FFFFFF, 12));
-                    final String label = "\u2058  " + rowLabel(k) + (isAddon ? (expanded ? "  \u25B2" : "  \u25BC") : "");
+                    final DotsIcon rowDots = new DotsIcon(SettingsActivity.this);
+                    final int rowDotIdle = hidden.contains(k) ? 0x66FFFFFF : 0xB3FFFFFF;
+                    rowDots.setDotColor(rowDotIdle);
+                    row.addView(rowDots, U.llp(U.s(16), U.s(16), 0, 0, 12, 0));
+                    final String label = rowLabel(k) + (isAddon ? (expanded ? "  \u25B2" : "  \u25BC") : "");
                     final TextView tv = U.text(SettingsActivity.this, label, 14, 0xFFFFFFFF, U.REG);
                     row.addView(tv, new LinearLayout.LayoutParams(0, U.WRAP, 1f));
                     final TextView hint = U.text(SettingsActivity.this, isReorder ? "Up/Down to move \u00B7 OK to place" : "Hold to reorder", 11, isReorder ? 0xFFF2C94C : 0x66FFFFFF, U.REG);
@@ -1166,6 +1215,7 @@ public class SettingsActivity extends Activity {
                         boolean active = k.equals(reordering[0]);
                         v.setBackground(has ? U.ring(active ? 0x44F2C94C : 0x20FFFFFF, active ? 0xFFF2C94C : accent, 2, 12)
                                 : U.round(active ? 0x33F2C94C : 0x08FFFFFF, 12));
+                        rowDots.setDotColor(has ? (active ? 0xFFF2C94C : 0xFFFFFFFF) : rowDotIdle);
                     });
                     row.setOnClickListener(v -> {
                         if (k.equals(reordering[0])) {
@@ -1233,7 +1283,11 @@ public class SettingsActivity extends Activity {
                             crow.setFocusable(true);
                             crow.setFocusableInTouchMode(true);
                             crow.setBackground(U.round(cReorder ? 0x33F2C94C : 0x08FFFFFF, 12));
-                            final TextView ctv = U.text(SettingsActivity.this, "\u2058  " + categoryLabel(ck), 14, hidden.contains(ck) ? 0x88FFFFFF : 0xFFFFFFFF, U.REG);
+                            final DotsIcon catDots = new DotsIcon(SettingsActivity.this);
+                            final int catDotIdle = hidden.contains(ck) ? 0x66FFFFFF : 0xB3FFFFFF;
+                            catDots.setDotColor(catDotIdle);
+                            crow.addView(catDots, U.llp(U.s(16), U.s(16), 0, 0, 12, 0));
+                            final TextView ctv = U.text(SettingsActivity.this, categoryLabel(ck), 14, hidden.contains(ck) ? 0x88FFFFFF : 0xFFFFFFFF, U.REG);
                             crow.addView(ctv, new LinearLayout.LayoutParams(0, U.WRAP, 1f));
                             final TextView chint = U.text(SettingsActivity.this, cReorder ? "Up/Down to move \u00B7 OK to place" : "Hold to reorder", 11, cReorder ? 0xFFF2C94C : 0x66FFFFFF, U.REG);
                             crow.addView(chint);
@@ -1241,6 +1295,7 @@ public class SettingsActivity extends Activity {
                                 boolean active = ck.equals(reordering[0]);
                                 v.setBackground(has ? U.ring(active ? 0x44F2C94C : 0x20FFFFFF, active ? 0xFFF2C94C : accent, 2, 12)
                                         : U.round(active ? 0x33F2C94C : 0x08FFFFFF, 12));
+                                catDots.setDotColor(has ? (active ? 0xFFF2C94C : 0xFFFFFFFF) : catDotIdle);
                             });
                             crow.setOnClickListener(v -> {
                                 if (ck.equals(reordering[0])) {
@@ -1299,7 +1354,7 @@ public class SettingsActivity extends Activity {
             refreshDrop[0].run();
         });
         focusStyle(header, val);
-        refreshers.add(() -> { val.setText(rowOrderName() + (drop.getVisibility() == View.VISIBLE ? "  \u25B2" : "  \u25BC")); });
+        refreshers.add(() -> val.setText(rowOrderName() + (drop.getVisibility() == View.VISIBLE ? "  \u25B2" : "  \u25BC")));
         refreshDrop[0].run();
     }
 

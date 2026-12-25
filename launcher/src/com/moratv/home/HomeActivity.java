@@ -2073,9 +2073,9 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         allBox.setGravity(Gravity.CENTER);
         Icon g = new Icon(this, Icon.GRID4);
         g.setColor(V.themeAccent);
-        int is = V.dp(22);
+        int is = V.dp(26);
         LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(is, is);
-        gp.rightMargin = V.dp(7);
+        gp.rightMargin = V.dp(9);
         allBox.addView(g, gp);
         TextView allName = V.text(this, "All apps", 9.5f, 600, V.TEXT);
         allBox.addView(allName, new LinearLayout.LayoutParams(U.WRAP, U.WRAP));

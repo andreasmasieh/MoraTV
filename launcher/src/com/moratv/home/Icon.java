@@ -12,7 +12,8 @@ final class Icon extends View {
     static final int WIFI = 1, WIFI_OFF = 2, ETHERNET = 3, HDMI = 4, GEAR = 5, SLIDERS = 6, WALL = 7,
             SEARCH = 8, PLAY = 9, INFO = 10, PREV = 11, NEXT = 12, EYE = 13, APPS = 14, CHECK = 15, NUVIO = 16,
             SUN = 17, MOON = 18, CLOUD = 19, RAIN = 20, SHIELD = 21, SHIELD_OFF = 22, CHEVRON_DOWN = 23, GRID4 = 24, ORBIT = 25,
-            PERSON = 26, BLUETOOTH = 27, BELL = 28, PICTURE = 29, SOUND = 30, ACCESS = 31, INPUT = 32;
+            PERSON = 26, BLUETOOTH = 27, BELL = 28, PICTURE = 29, SOUND = 30, ACCESS = 31, INPUT = 32,
+            PALETTE = 33, TV = 34;
 
     private int type;
     private int level = 4;
@@ -168,8 +169,8 @@ final class Icon extends View {
                 c.drawPath(path, p);
                 break;
             case GRID4:
-                c.drawCircle(7, 7, 2.2f, fill); c.drawCircle(17, 7, 2.2f, fill);
-                c.drawCircle(7, 17, 2.2f, fill); c.drawCircle(17, 17, 2.2f, fill);
+                c.drawCircle(7, 7, 3.3f, fill); c.drawCircle(17, 7, 3.3f, fill);
+                c.drawCircle(7, 17, 3.3f, fill); c.drawCircle(17, 17, 3.3f, fill);
                 break;
             case ORBIT:
                 c.drawCircle(12, 12, 4.2f, fill);
@@ -234,6 +235,32 @@ final class Icon extends View {
                 c.drawLine(12, 16, 12, 19, p);
                 path.reset(); path.moveTo(9, 10.5f); path.lineTo(12, 8f); path.lineTo(15, 10.5f); c.drawPath(path, p);
                 c.drawLine(12, 8f, 12, 13.5f, p);
+                break;
+            case PALETTE:
+                path.reset();
+                path.moveTo(12, 20f);
+                path.cubicTo(7.2f, 20f, 3.5f, 16.3f, 3.5f, 12f);
+                path.cubicTo(3.5f, 7.2f, 7.2f, 3.5f, 12f, 3.5f);
+                path.cubicTo(16.8f, 3.5f, 20.5f, 7.2f, 20.5f, 12f);
+                path.cubicTo(20.5f, 14.1f, 18.8f, 15.2f, 17f, 15.2f);
+                path.lineTo(15.2f, 15.2f);
+                path.cubicTo(13.8f, 15.2f, 13.6f, 16.6f, 14.2f, 17.6f);
+                path.cubicTo(14.8f, 18.8f, 13.8f, 20f, 12f, 20f);
+                path.close();
+                c.drawPath(path, p);
+                c.drawCircle(8.2f, 10.4f, 1.25f, fill);
+                c.drawCircle(11.2f, 7.7f, 1.25f, fill);
+                c.drawCircle(15.2f, 8.2f, 1.25f, fill);
+                c.drawCircle(16.7f, 11.6f, 1.25f, fill);
+                c.drawCircle(8.8f, 15.2f, 1.4f, p);
+                break;
+            case TV:
+                r.set(3, 6, 21, 17.5f);
+                c.drawRoundRect(r, 2.2f, 2.2f, p);
+                c.drawLine(8.5f, 20.5f, 15.5f, 20.5f, p);
+                c.drawLine(12, 17.5f, 12, 20.5f, p);
+                c.drawLine(7.5f, 3f, 12, 6f, p);
+                c.drawLine(16.5f, 3f, 12, 6f, p);
                 break;
         }
         c.restore();
