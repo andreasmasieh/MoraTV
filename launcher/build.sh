@@ -31,6 +31,7 @@ if [ ! -f "$KS" ]; then
     -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=MoraTV" >/dev/null 2>&1
 fi
 java -jar "$BT/lib/apksigner.jar" sign --ks "$KS" --ks-pass "pass:$KP" --key-pass "pass:$KP" \
-    --out build/MoraTV.apk build/aligned.apk
-java -jar "$BT/lib/apksigner.jar" verify build/MoraTV.apk
-ls -la build/MoraTV.apk
+    --out "build/MoraTV-${VN}.apk" build/aligned.apk
+java -jar "$BT/lib/apksigner.jar" verify "build/MoraTV-${VN}.apk"
+cp -f "build/MoraTV-${VN}.apk" build/MoraTV.apk
+ls -la "build/MoraTV-${VN}.apk" build/MoraTV.apk
