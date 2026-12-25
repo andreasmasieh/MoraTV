@@ -132,34 +132,33 @@ public class SettingsActivity extends Activity {
         action("Install Live TV in Nuvio", () -> "Adds the addon with the TV Guide link to the Nuvio profile in use", this::installLiveTv);
 
         section("SYSTEM TWEAKS");
-        action("Home screen", () -> moraTvIsHome() ? "MoraTV" : "Google TV", () -> {
-            if (moraTvIsHome()) {
+        action("Home screen", () -> HomeSetup.isMoraTvHome(this) ? "MoraTV" : "Google TV", () -> {
+            if (HomeSetup.isMoraTvHome(this)) {
                 confirmRun("Go back to the Google TV home screen?",
                         "Turns Google's home and its recommendations back on and makes it the home screen. "
                                 + "MoraTV stays installed: open it from your apps any time to switch back.",
-                        "pm enable " + TVLAUNCHER + "; pm enable " + TVREC
-                                + "; cmd package set-home-activity " + TVLAUNCHER + "/.MainActivity"
-                                + "; settings delete secure enabled_accessibility_services; settings put secure accessibility_enabled 0"
-                                + "; am start -a android.intent.action.MAIN -c android.intent.category.HOME");
+                        HomeSetup.restoreGoogleTvCmd(this));
             } else {
                 confirmRun("Make MoraTV your home screen?",
                         "Switches Google's home off (it stays installed) and makes the home button open MoraTV.",
-                        "cmd package set-home-activity " + getPackageName() + "/.HomeActivity"
-                                + "; settings put secure enabled_accessibility_services " + getPackageName() + "/" + getPackageName() + ".HomeButtonService"
-                                + "; settings put secure accessibility_enabled 1"
-                                + "; pm disable-user --user 0 " + TVREC + "; pm disable-user --user 0 " + TVLAUNCHER
-                                + "; am start -n " + getPackageName() + "/.HomeActivity");
+                        HomeSetup.makeHomeCmd(this));
             }
         });
-        action("Default launcher", () -> moraTvIsHome() ? "MoraTV (default)" : "Not set to MoraTV", () ->
+        action("Default launcher", () -> HomeSetup.isMoraTvHome(this) ? "MoraTV (default)" : "Not set to MoraTV", () ->
                 confirmRun("Set MoraTV as default launcher?",
                         "Makes MoraTV the default home screen. Uses in-app ADB if needed.",
-                        "cmd package set-home-activity " + getPackageName() + "/.HomeActivity"));
-        action("Home button", () -> "Enable home button service", () ->
+                        HomeSetup.defaultLauncherCmd(this)));
+        action("Home button", () -> HomeSetup.isHomeButtonEnabled(this) ? "On" : "Off", () -> {
+            if (HomeSetup.isHomeButtonEnabled(this)) {
+                confirmRun("Turn off home button service?",
+                        "MoraTV will stop intercepting the remote's Home button.",
+                        HomeSetup.disableHomeButtonCmd(this));
+            } else {
                 confirmRun("Enable home button service?",
                         "Enables MoraTV's home button accessibility service so pressing Home opens MoraTV reliably. Uses in-app ADB if needed.",
-                        "settings put secure enabled_accessibility_services " + getPackageName() + "/" + getPackageName() + ".HomeButtonService"
-                                + "; settings put secure accessibility_enabled 1"));
+                        HomeSetup.enableHomeButtonCmd(this));
+            }
+        });
         action("Ad & tracker blocking", () -> dnsOn() ? "On \u00b7 NextDNS" : "Off", () -> {
             final boolean on = dnsOn();
             confirmRun(on ? "Turn off ad & tracker blocking?" : "Turn ad & tracker blocking back on?",
@@ -182,11 +181,11 @@ public class SettingsActivity extends Activity {
                     fast ? "settings put global window_animation_scale 1.0; settings put global transition_animation_scale 1.0; settings delete global animator_duration_scale"
                          : "settings put global window_animation_scale 0.5; settings put global transition_animation_scale 0.5; settings put global animator_duration_scale 0.5");
         });
-        action("Google TV recommendations", () -> enabled(TVREC) ? "On" : "Off", () -> {
-            final boolean on = enabled(TVREC);
+        action("Google TV recommendations", () -> enabled(HomeSetup.TV_RECOMMENDATIONS) ? "On" : "Off", () -> {
+            final boolean on = enabled(HomeSetup.TV_RECOMMENDATIONS);
             confirmRun(on ? "Turn off Google TV recommendations?" : "Turn Google TV recommendations back on?",
                     "A background service only Google's home screen uses. Off saves memory.",
-                    (on ? "pm disable-user --user 0 " : "pm enable ") + TVREC);
+                    (on ? "pm disable-user --user 0 " : "pm enable ") + HomeSetup.TV_RECOMMENDATIONS);
         });
         action("Projector settings", () -> "Picture, keystone, 3D, sound", () -> Apps.start(this, new Intent(Settings.ACTION_SETTINGS)));
 
@@ -631,8 +630,6 @@ public class SettingsActivity extends Activity {
 
     interface Text { String get(); }
 
-    private static final String TVLAUNCHER = "com.google.android.tvlauncher", TVREC = "com.google.android.tvrecommendations";
-
     private boolean dnsOn() {
         return "hostname".equals(Settings.Global.getString(getContentResolver(), "private_dns_mode"));
     }
@@ -652,12 +649,6 @@ public class SettingsActivity extends Activity {
         } catch (Throwable notInstalled) {
             return false;
         }
-    }
-
-    private boolean moraTvIsHome() {
-        Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
-        android.content.pm.ResolveInfo r = getPackageManager().resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY);
-        return r != null && r.activityInfo != null && getPackageName().equals(r.activityInfo.packageName);
     }
 
     /** Asks first, then runs the shell command on the projector itself (through its network-debugging port). */

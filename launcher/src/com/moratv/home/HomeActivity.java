@@ -271,11 +271,11 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     }
 
     private boolean isDefaultLauncher() {
-        return prefs.getBoolean("setup_default_launcher_adb", false);
+        return HomeSetup.isMoraTvHome(this);
     }
 
     private boolean isHomeButtonEnabled() {
-        return prefs.getBoolean("setup_home_button_adb", false);
+        return HomeSetup.isHomeButtonEnabled(this);
     }
 
     private void dismissGetStarted(boolean done) {
@@ -319,12 +319,11 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             return;
         }
         Toast.makeText(this, "Setting default launcher...", Toast.LENGTH_SHORT).show();
+        final String cmd = HomeSetup.defaultLauncherCmd(this) + "; echo MORATV_SETUP_OK";
         U.IO.execute(() -> {
-            final String out = AdbLocal.exec(getApplicationContext(),
-                    "cmd package set-home-activity " + getPackageName() + "/.HomeActivity"
-                            + " && echo MORATV_SETUP_OK");
+            final String out = AdbLocal.exec(getApplicationContext(), cmd);
             U.MAIN.post(() -> {
-                boolean success = inAppAdbSucceeded(out);
+                boolean success = inAppAdbSucceeded(out) && isDefaultLauncher();
                 prefs.edit().putBoolean("setup_default_launcher_adb", success).apply();
                 if (success) Toast.makeText(HomeActivity.this, "MoraTV set as default launcher", Toast.LENGTH_SHORT).show();
                 else Toast.makeText(HomeActivity.this, inAppAdbFailureMessage(), Toast.LENGTH_LONG).show();
@@ -335,12 +334,11 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
     private void setHomeButton() {
         Toast.makeText(this, "Setting Home button...", Toast.LENGTH_SHORT).show();
+        final String cmd = HomeSetup.enableHomeButtonCmd(this) + "; echo MORATV_SETUP_OK";
         U.IO.execute(() -> {
-            final String out = AdbLocal.exec(getApplicationContext(),
-                    "settings put secure enabled_accessibility_services " + getPackageName() + "/" + getPackageName()
-                            + ".HomeButtonService && settings put secure accessibility_enabled 1 && echo MORATV_SETUP_OK");
+            final String out = AdbLocal.exec(getApplicationContext(), cmd);
             U.MAIN.post(() -> {
-                boolean success = inAppAdbSucceeded(out);
+                boolean success = inAppAdbSucceeded(out) && isHomeButtonEnabled();
                 prefs.edit().putBoolean("setup_home_button_adb", success).apply();
                 if (success) Toast.makeText(HomeActivity.this, "Home button service enabled", Toast.LENGTH_SHORT).show();
                 else Toast.makeText(HomeActivity.this, inAppAdbFailureMessage(), Toast.LENGTH_LONG).show();
