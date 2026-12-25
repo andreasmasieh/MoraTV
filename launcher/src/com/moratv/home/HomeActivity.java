@@ -1639,7 +1639,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                     return;
                 }
                 for (final ContinueWatchlist.Item it : items) {
-                    row.addView(addonTile(it, label), lp(V.dp(112), V.dp(63), 0, 0, 8, 0));
+                    row.addView(addonTile(it, label), lp(V.dp(80), V.dp(120), 0, 0, 8, 0));
                 }
             });
         });
@@ -1653,10 +1653,10 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         t.setBackground(V.shape(0xFF1A1C22, 12, 0));
         final ImageView iv = V.image(this, ImageView.ScaleType.CENTER_CROP);
         t.addView(iv, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
-        String art = !TextUtils.isEmpty(it.poster) ? it.poster : it.posterTall;
-        if (!TextUtils.isEmpty(art)) Img.load(this, Img.sized(art, "w500"), V.dp(112), b -> { if (b != null) iv.setImageBitmap(b); });
+        String art = !TextUtils.isEmpty(it.posterTall) ? it.posterTall : it.poster;
+        if (!TextUtils.isEmpty(art)) Img.load(this, Img.sized(art, "w342"), V.dp(80), b -> { if (b != null) iv.setImageBitmap(b); });
         View shade = Ui.gradient(this, GradientDrawable.Orientation.TOP_BOTTOM, 0x00000000, 0xCC000000);
-        t.addView(shade, U.flp(U.MATCH, V.dp(38), Gravity.BOTTOM));
+        t.addView(shade, U.flp(U.MATCH, V.dp(48), Gravity.BOTTOM));
         TextView name = V.text(this, it.title, 9.5f, 600, V.TEXT);
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -1710,10 +1710,36 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         // scroller viewport is capped at two rows and clipped to its own bounds,
         // so rows below can scroll within it but never overlap the fixed row.
         if (rowScroll != null) {
-            int h = shown == 0 ? 0 : V.dp(96 * Math.min(shown, 2) + 8);
-            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) rowScroll.getLayoutParams();
-            if (lp != null && lp.height != h) { lp.height = h; rowScroll.setLayoutParams(lp); }
             rowScroll.setVisibility(shown == 0 ? View.GONE : View.VISIBLE);
+            if (shown == 0) {
+                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) rowScroll.getLayoutParams();
+                if (lp != null && lp.height != 0) { lp.height = 0; rowScroll.setLayoutParams(lp); }
+            } else {
+                final int maxRows = Math.min(shown, 2);
+                int fallback = V.dp(96 * maxRows + 8);
+                LinearLayout.LayoutParams lp0 = (LinearLayout.LayoutParams) rowScroll.getLayoutParams();
+                if (lp0 != null && lp0.height != fallback) { lp0.height = fallback; rowScroll.setLayoutParams(lp0); }
+                // Re-measure after layout so mixed-height rows (e.g. portrait addon posters) fit.
+                rowContent.post(() -> {
+                    int h = rowContent.getPaddingTop() + rowContent.getPaddingBottom();
+                    int count = 0;
+                    for (int i = 0; i < rowContent.getChildCount() && count < maxRows; i++) {
+                        View child = rowContent.getChildAt(i);
+                        if (child.getVisibility() == View.GONE) continue;
+                        int ch = child.getHeight();
+                        if (ch <= 0) { ch = child.getMeasuredHeight(); }
+                        if (child.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+                            LinearLayout.LayoutParams clp = (LinearLayout.LayoutParams) child.getLayoutParams();
+                            h += clp.topMargin + clp.bottomMargin;
+                        }
+                        h += ch;
+                        if (child instanceof LinearLayout) count++;
+                    }
+                    if (h <= rowContent.getPaddingTop() + rowContent.getPaddingBottom()) h = fallback;
+                    LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) rowScroll.getLayoutParams();
+                    if (lp != null && lp.height != h) { lp.height = h; rowScroll.setLayoutParams(lp); }
+                });
+            }
         }
     }
 
