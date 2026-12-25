@@ -3,11 +3,12 @@ package com.moratv.home;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.DownloadManager;
+import android.app.PendingIntent;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -16,6 +17,7 @@ import android.graphics.BitmapFactory;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.InputType;
@@ -31,6 +33,13 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -47,6 +56,7 @@ public class SettingsActivity extends Activity {
     private View themeRow;
     private String builtTheme;
     private final List<Runnable> refreshers = new ArrayList<>();
+    private File pendingUpdateApk;
     private int accent = 0xFFFFB36B;
 
     @Override protected void onCreate(Bundle b) {
@@ -85,6 +95,7 @@ public class SettingsActivity extends Activity {
         String theme = prefs.getString("theme", "haze");
         if (builtTheme != null && !builtTheme.equals(theme)) build();
         for (Runnable r : refreshers) r.run();
+        resumePendingUpdateInstall();
     }
 
     private void build() {
@@ -1588,28 +1599,148 @@ public class SettingsActivity extends Activity {
         });
     }
 
-    private void downloadAndInstallUpdate(String apkUrl, String ver) {
+    private void downloadAndInstallUpdate(final String apkUrl, final String ver) {
         if (TextUtils.isEmpty(apkUrl)) {
             Toast.makeText(this, "APK download link not found in release", Toast.LENGTH_LONG).show();
             return;
         }
-        try {
-            android.app.DownloadManager.Request request = new android.app.DownloadManager.Request(android.net.Uri.parse(apkUrl));
-            request.setTitle("MoraTV v" + ver);
-            request.setDescription("Downloading update...");
-            request.setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            request.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "moratv-" + ver + ".apk");
-            request.setMimeType("application/vnd.android.package-archive");
-
-            android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(android.content.Context.DOWNLOAD_SERVICE);
-            if (dm != null) {
-                dm.enqueue(request);
-                Toast.makeText(this, "Downloading update in background. Check notifications when complete.", Toast.LENGTH_LONG).show();
-            } else {
-                Toast.makeText(this, "Download manager not available", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "Downloading update\u2026", Toast.LENGTH_LONG).show();
+        final Context app = getApplicationContext();
+        U.IO.execute(() -> {
+            try {
+                File apk = new File(app.getCacheDir(), "moratv-update.apk");
+                if (apk.exists()) apk.delete();
+                downloadUpdateFile(apkUrl, apk);
+                if (!canInstallUpdates()) {
+                    U.MAIN.post(() -> promptAllowUpdateInstall(apk));
+                    return;
+                }
+                installUpdateApk(app, apk);
+                apk.delete();
+                U.MAIN.post(() -> Toast.makeText(SettingsActivity.this,
+                        "Opening installer\u2026", Toast.LENGTH_SHORT).show());
+            } catch (Throwable t) {
+                U.MAIN.post(() -> showUpdateError(t));
             }
-        } catch (Throwable t) {
-            Toast.makeText(this, "Failed to start download: " + t.getMessage(), Toast.LENGTH_LONG).show();
+        });
+    }
+
+    private boolean canInstallUpdates() {
+        try {
+            return Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls();
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    private void promptAllowUpdateInstall(final File apk) {
+        pendingUpdateApk = apk;
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Allow app installs")
+                .setMessage("To install the update, open Install unknown apps, allow MoraTV Launcher, then come back here.")
+                .setPositiveButton("Open settings", (d, w) -> {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:" + getPackageName())));
+                    } catch (Throwable t) {
+                        pendingUpdateApk = null;
+                        Toast.makeText(this, "Could not open Install unknown apps settings", Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton("Cancel", (d, w) -> {
+                    pendingUpdateApk = null;
+                    if (apk.exists()) apk.delete();
+                })
+                .show();
+    }
+
+    private void resumePendingUpdateInstall() {
+        if (pendingUpdateApk == null || !pendingUpdateApk.exists() || !canInstallUpdates()) return;
+        final File apk = pendingUpdateApk;
+        pendingUpdateApk = null;
+        Toast.makeText(this, "Opening installer\u2026", Toast.LENGTH_SHORT).show();
+        final Context app = getApplicationContext();
+        U.IO.execute(() -> {
+            try {
+                installUpdateApk(app, apk);
+                apk.delete();
+            } catch (Throwable t) {
+                U.MAIN.post(() -> showUpdateError(t));
+            }
+        });
+    }
+
+    private void showUpdateError(Throwable t) {
+        if (isFinishing()) return;
+        new AlertDialog.Builder(SettingsActivity.this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Update failed")
+                .setMessage("Could not download or open the update: " + t.getMessage())
+                .setPositiveButton("OK", null)
+                .show();
+    }
+
+    private static void downloadUpdateFile(String apkUrl, File dest) throws Exception {
+        HttpURLConnection con = (HttpURLConnection) new URL(apkUrl).openConnection();
+        try {
+            con.setConnectTimeout(10000);
+            con.setReadTimeout(30000);
+            con.setRequestProperty("User-Agent", "MoraTV/2.0 (Android TV)");
+            con.setInstanceFollowRedirects(true);
+            if (con.getResponseCode() != 200) throw new Exception("HTTP " + con.getResponseCode());
+            InputStream in = con.getInputStream();
+            try {
+                FileOutputStream out = new FileOutputStream(dest);
+                try {
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    out.getFD().sync();
+                } finally {
+                    out.close();
+                }
+            } finally {
+                in.close();
+            }
+        } finally {
+            con.disconnect();
+        }
+    }
+
+    private static void installUpdateApk(Context ctx, File apk) throws Exception {
+        PackageInstaller installer = ctx.getPackageManager().getPackageInstaller();
+        PackageInstaller.SessionParams params =
+                new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        params.setSize(apk.length());
+        int sessionId = installer.createSession(params);
+        PackageInstaller.Session session = installer.openSession(sessionId);
+        boolean committed = false;
+        try {
+            FileInputStream in = new FileInputStream(apk);
+            try {
+                OutputStream out = session.openWrite("MoraTV.apk", 0, apk.length());
+                try {
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    session.fsync(out);
+                } finally {
+                    out.close();
+                }
+            } finally {
+                in.close();
+            }
+            Intent result = new Intent(ctx, UpdateInstallReceiver.class)
+                    .setAction(UpdateInstallReceiver.ACTION_INSTALL_STATUS);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 31) flags |= PendingIntent.FLAG_MUTABLE;
+            PendingIntent pending = PendingIntent.getBroadcast(ctx, sessionId, result, flags);
+            session.commit(pending.getIntentSender());
+            committed = true;
+        } finally {
+            try { session.close(); } catch (Throwable ignored) {}
+            if (!committed) {
+                try { installer.abandonSession(sessionId); } catch (Throwable ignored) {}
+            }
         }
     }
 
