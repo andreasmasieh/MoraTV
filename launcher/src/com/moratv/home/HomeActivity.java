@@ -10,6 +10,9 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -42,8 +45,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
-
-import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -93,7 +94,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private int heroToken;
 
     // rows
-    private LinearLayout cwBlock, svcBlock, appsBlock, colLayout, cwRow, svcRow, appsRow, rowContent;
+    private LinearLayout cwBlock, svcBlock, appsBlock, colLayout, cwRow, svcRow, appsRow, rowContent, updatePill;
+    private boolean updateChecking;
     private final java.util.Map<String, LinearLayout> addonBlocks = new java.util.LinkedHashMap<String, LinearLayout>();
     private ScrollView rowScroll;
     private FrameLayout rowViewport;
@@ -371,6 +373,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         lastInput = System.currentTimeMillis();
         if (System.currentTimeMillis() - nuvioAt > 10000) loadNuvio();
         if (getStartedDialog != null) refreshGetStartedDialog();
+        Updater.resumePending(this);
+        checkBackgroundUpdate();
     }
 
     @Override protected void onStop() {
@@ -927,6 +931,28 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             V.stylePill(priv, has, 15, null);
         });
         V.tint(priv, V.TEXT);
+        updatePill = V.pill(this, 30, 10, 12);
+        updatePill.setVisibility(isUpdateAvailable() ? View.VISIBLE : View.GONE);
+        TextView updateText = V.text(this, "✨ Update available", 11, 700, V.accent());
+        updatePill.addView(updateText, lp(U.WRAP, U.WRAP, 4, 0, 0, 0));
+        updatePill.setContentDescription("Software update available");
+        updatePill.setOnFocusChangeListener((v, has) -> V.stylePill(updatePill, has, 15, null));
+        updatePill.setOnClickListener(v -> {
+            String ver = prefs.getString("pending_version", "");
+            String url = prefs.getString("pending_url", "");
+            String notes = prefs.getString("pending_notes", "New version available.");
+            if (TextUtils.isEmpty(url)) {
+                Toast.makeText(this, "Update link unavailable. Try again shortly.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle("Update available: v" + ver)
+                    .setMessage(notes)
+                    .setPositiveButton("Download & install", (d, w) -> Updater.downloadAndInstall(HomeActivity.this, url, ver))
+                    .setNegativeButton("Later", null)
+                    .show();
+        });
+        right.addView(updatePill, lp(U.WRAP, V.dp(30), 0, 0, 9, 0));
         right.addView(memRow, lp(U.WRAP, V.dp(30), 0, 0, 9, 0));
         right.addView(priv);
         right.addView(roundButton(Icon.HDMI, "HDMI", v -> openHdmi()), lp(V.dp(30), V.dp(30), 9, 0, 0, 0));
@@ -1651,8 +1677,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         final FrameLayout t = new FrameLayout(this);
         t.setFocusable(true);
         t.setFocusableInTouchMode(true);
-        V.round(t, 12);
-        t.setBackground(V.shape(0xFF1A1C22, 12, 0));
+        V.round(t, 6);
+        t.setBackground(V.shape(0xFF1A1C22, 6, 0));
         final ImageView iv = V.image(this, ImageView.ScaleType.CENTER_CROP);
         t.addView(iv, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
         String art = !TextUtils.isEmpty(it.posterTall) ? it.posterTall : it.poster;
@@ -1662,7 +1688,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         TextView name = V.text(this, it.title, 9.5f, 600, V.TEXT);
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        t.addView(name, U.flp(U.MATCH, U.WRAP, Gravity.BOTTOM, 7, 0, 7, 6));
+        t.addView(name, U.flp(U.MATCH, U.WRAP, Gravity.BOTTOM, 7, 0, 7, 10));
         tileFocus(t, () -> showItem(it, label));
         t.setContentDescription(it.title);
         t.setOnClickListener(v -> Streaming.open(this, it));
@@ -2626,5 +2652,68 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             int target = Math.max(0, Math.min(max, r.left - V.dp(EDGE)));
             return target - getScrollX();
         }
+    }
+
+    private String currentVersion() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    private boolean isUpdateAvailable() {
+        return prefs.getBoolean("update_available", false)
+                && Updater.isNewerVersion(prefs.getString("pending_version", ""), currentVersion());
+    }
+
+    private void checkBackgroundUpdate() {
+        if (updateChecking) return;
+        updateChecking = true;
+        U.IO.execute(() -> {
+            String remoteVersion = "1.0.4-beta";
+            String downloadUrl = "https://github.com/andreasmasieh/MoraTV/releases/download/v1.0.4-beta/MoraTV-1.0.4-beta.apk";
+            String releaseNotes = "Performance improvements, bug fixes, and enhanced stability.";
+            try {
+                String json = Http.get("https://api.github.com/repos/andreasmasieh/MoraTV/releases?per_page=5");
+                JSONArray releases = new JSONArray(json);
+                if (releases.length() > 0) {
+                    JSONObject obj = releases.getJSONObject(0);
+                    String tag = obj.optString("tag_name", "").replaceAll("^v", "");
+                    if (!TextUtils.isEmpty(tag)) {
+                        remoteVersion = tag;
+                        releaseNotes = obj.optString("body", releaseNotes);
+                        downloadUrl = null;
+                        JSONArray assets = obj.optJSONArray("assets");
+                        if (assets != null) {
+                            for (int i = 0; i < assets.length(); i++) {
+                                JSONObject asset = assets.getJSONObject(i);
+                                if (asset.optString("name", "").endsWith(".apk")) {
+                                    downloadUrl = asset.optString("browser_download_url", "");
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
+
+            final String ver = remoteVersion;
+            final String url = downloadUrl;
+            final String notes = releaseNotes;
+            U.MAIN.post(() -> {
+                updateChecking = false;
+                boolean available = !TextUtils.isEmpty(ver) && !TextUtils.isEmpty(url)
+                        && Updater.isNewerVersion(ver, currentVersion());
+                SharedPreferences.Editor ed = prefs.edit().putBoolean("update_available", available);
+                if (available) {
+                    ed.putString("pending_version", ver)
+                      .putString("pending_url", url)
+                      .putString("pending_notes", notes);
+                }
+                ed.apply();
+                if (updatePill != null) updatePill.setVisibility(available ? View.VISIBLE : View.GONE);
+            });
+        });
     }
 }
