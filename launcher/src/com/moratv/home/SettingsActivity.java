@@ -126,6 +126,8 @@ public class SettingsActivity extends Activity {
         section("ARTWORK & WATCHLIST", Icon.PICTURE);
         choice("Change artwork every", U.P_HERO_SECS, 12,
                 new int[] {8, 12, 20, 30, 60}, new String[] {"8 seconds", "12 seconds", "20 seconds", "30 seconds", "1 minute"});
+        choice("Trailer delay on artwork", U.P_TRAILER_DELAY, 5,
+                new int[] {0, 1, 2, 3, 5}, new String[] {"Off", "1 second", "2 seconds", "3 seconds", "5 seconds"});
         choice("Streaming services player", "open_player", 0,
                 new int[] {0, 1}, new String[] {"Nuvio", "Stremio"});
         buildContinueWatchList();
@@ -143,6 +145,10 @@ public class SettingsActivity extends Activity {
         section("LIVE TV & INTEGRATION", Icon.TV);
         action("Open TV guide", () -> "Channels and listings from your live TV addon", () -> startActivity(new Intent(this, GuideActivity.class)));
         action("Install Live TV in Nuvio", () -> "Adds the addon with the TV Guide link to the Nuvio profile in use", this::installLiveTv);
+        action("TMDB API key", () -> {
+            String k = Streaming.tmdbKey(this);
+            return TextUtils.isEmpty(k) ? "Not set — tap to enter via phone QR" : "Configured (" + (k.length() > 6 ? "…" + k.substring(k.length() - 6) : "••••") + ")";
+        }, this::showTmdbKeyDialog);
 
         section("SYSTEM TWEAKS", Icon.SLIDERS);
         action("Home screen", () -> HomeSetup.isMoraTvHome(this) ? "MoraTV" : "Google TV", () -> {
@@ -204,11 +210,12 @@ public class SettingsActivity extends Activity {
 
         section("ABOUT", Icon.INFO);
         action("Check for updates", () -> "GitHub releases", this::checkForUpdates);
-        action("About", () -> "Version " + version() + "  ·  Private home personalization", null);
+        action("About", () -> "Version " + version(), null);
     }
 
 
     private AddonServer addonServer;
+    private AddonServer tmdbServer;
 
     private void buildAddonsSection() {
         action("Install catalog addon", () -> {
@@ -421,7 +428,39 @@ public class SettingsActivity extends Activity {
         }
         final String url = addonServer.start();
         if (url == null) { Toast.makeText(this, "Could not start local install server", Toast.LENGTH_LONG).show(); return; }
+        showQrDialog("Install catalog addon",
+                "Scan the QR with your phone, then paste the addon manifest URL on the page.",
+                "Local install URL",
+                "Waiting for addon install...",
+                url);
+    }
 
+    private void showTmdbKeyDialog() {
+        if (addonDialog != null) return;
+        if (tmdbServer == null) {
+            tmdbServer = new AddonServer(getApplicationContext(), new AddonServer.TmdbCallback() {
+                @Override public void onSaved(String key) {
+                    Toast.makeText(SettingsActivity.this,
+                            TextUtils.isEmpty(key) ? "TMDB API key cleared" : "TMDB API key saved",
+                            Toast.LENGTH_LONG).show();
+                    for (Runnable r : refreshers) r.run();
+                    hideAddonInstallDialog();
+                }
+                @Override public void onError(String msg) {
+                    Toast.makeText(SettingsActivity.this, "Failed: " + msg, Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+        final String url = tmdbServer.start();
+        if (url == null) { Toast.makeText(this, "Could not start local server", Toast.LENGTH_LONG).show(); return; }
+        showQrDialog("TMDB API key",
+                "Scan the QR with your phone, then paste your TMDB API key on the page.",
+                "Local setup URL",
+                "Waiting for TMDB API key...",
+                url);
+    }
+
+    private void showQrDialog(String heading, String description, String urlLabelText, String waitingText, final String url) {
         final FrameLayout overlay = new FrameLayout(this);
         overlay.setBackgroundColor(0x99000000);
         overlay.setClickable(true);
@@ -433,11 +472,11 @@ public class SettingsActivity extends Activity {
         card.setElevation(U.f(18));
         card.setGravity(Gravity.CENTER_HORIZONTAL);
 
-        TextView title = V.text(this, "Install catalog addon", 22, 800, V.TEXT);
+        TextView title = V.text(this, heading, 22, 800, V.TEXT);
         title.setGravity(Gravity.CENTER);
         card.addView(title);
 
-        TextView info = V.text(this, "Scan the QR with your phone, then paste the addon manifest URL on the page.", 13, 500, U.alpha(V.TEXT, 0.75f));
+        TextView info = V.text(this, description, 13, 500, U.alpha(V.TEXT, 0.75f));
         info.setLineSpacing(U.f(2), 1f);
         info.setGravity(Gravity.CENTER);
         card.addView(info, U.llp(U.MATCH, U.WRAP, 0, 10, 0, 0));
@@ -445,12 +484,11 @@ public class SettingsActivity extends Activity {
         final ImageView qr = V.image(this, android.widget.ImageView.ScaleType.FIT_CENTER);
         qr.setBackground(V.shape(0xFFFFFFFF, 12, 0));
         qr.setPadding(U.s(10), U.s(10), U.s(10), U.s(10));
-        FrameLayout.LayoutParams qrlp = new FrameLayout.LayoutParams(U.s(260), U.s(260));
         LinearLayout.LayoutParams qrll = U.llp(U.s(260), U.s(260), 0, 18, 0, 14);
         qrll.gravity = Gravity.CENTER_HORIZONTAL;
         card.addView(qr, qrll);
 
-        TextView urlLabel = V.dim(V.text(this, "Local install URL", 9, 700, V.TEXT), 0.6f);
+        TextView urlLabel = V.dim(V.text(this, urlLabelText, 9, 700, V.TEXT), 0.6f);
         urlLabel.setGravity(Gravity.CENTER);
         card.addView(urlLabel, U.llp(U.WRAP, U.WRAP, 0, 0, 0, 0));
         final TextView urlText = V.text(this, url, 13, 500, V.accent());
@@ -458,7 +496,7 @@ public class SettingsActivity extends Activity {
         urlText.setGravity(Gravity.CENTER);
         card.addView(urlText, U.llp(U.MATCH, U.WRAP, 0, 6, 0, 0));
 
-        final TextView hint = V.dim(V.text(this, "Waiting for addon install...", 12, 400, V.TEXT), 0.7f);
+        final TextView hint = V.dim(V.text(this, waitingText, 12, 400, V.TEXT), 0.7f);
         hint.setGravity(Gravity.CENTER);
         card.addView(hint, U.llp(U.WRAP, U.WRAP, 0, 14, 0, 0));
 
@@ -471,7 +509,7 @@ public class SettingsActivity extends Activity {
         close.setOnClickListener(v -> hideAddonInstallDialog());
         close.setOnFocusChangeListener((v, has) -> {
             close.setBackground(V.shape(has ? 0xFFFFFFFF : V.accent(), 12, 0));
-            close.setTextColor(has ? V.INK : V.INK);
+            close.setTextColor(V.INK);
         });
         LinearLayout.LayoutParams closelp = U.llp(U.WRAP, U.WRAP, 0, 18, 0, 0);
         closelp.gravity = Gravity.CENTER_HORIZONTAL;
@@ -503,6 +541,7 @@ public class SettingsActivity extends Activity {
 
     private void hideAddonInstallDialog() {
         if (addonServer != null) addonServer.stop();
+        if (tmdbServer != null) tmdbServer.stop();
         if (addonDialog != null && addonDialog.getParent() instanceof android.view.ViewGroup) {
             ((android.view.ViewGroup) addonDialog.getParent()).removeView(addonDialog);
         }
@@ -511,6 +550,7 @@ public class SettingsActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (addonServer != null) addonServer.stop();
+        if (tmdbServer != null) tmdbServer.stop();
         super.onDestroy();
     }
     private void installLiveTv() {
@@ -875,6 +915,8 @@ public class SettingsActivity extends Activity {
         track.addView(sw, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
         track.addView(knob, U.flp(U.s(18), U.s(18), Gravity.CENTER_VERTICAL | Gravity.START, 3, 0, 3, 0));
         row.addView(track, U.llp(U.s(44), U.s(24), 16, 0, 0, 0));
+        final TextView arrow = U.text(this, "▼", 11, 0xB3FFFFFF, U.REG);
+        row.addView(arrow, U.llp(U.WRAP, U.WRAP, 8, 0, 0, 0));
 
         final LinearLayout container = U.col(this);
         container.setPadding(U.s(12), 0, 0, U.s(6));
@@ -915,10 +957,12 @@ public class SettingsActivity extends Activity {
             knob.setBackground(U.round(0xFFFFFFFF, 9));
             knob.setTranslationX(on ? U.f(20) : 0);
             boolean expanded = prefs.getBoolean("cw_expanded", true);
-            container.setVisibility(on && expanded ? View.VISIBLE : View.GONE);
+            boolean open = on && expanded;
+            container.setVisibility(open ? View.VISIBLE : View.GONE);
+            arrow.setText(open ? "▲" : "▼");
         };
         refreshers.add(refresh);
-        focusStyle(row, null);
+        focusStyle(row, arrow);
 
         track.setOnClickListener(v -> {
             boolean on = prefs.getBoolean(U.P_HERO_FILL, true);

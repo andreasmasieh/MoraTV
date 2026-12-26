@@ -230,6 +230,121 @@ final class Streaming {
         return best == null ? null : "https://image.tmdb.org/t/p/w500" + best.optString("file_path");
     }
 
+    /** Backfills year/genre/tmdbId/type from TMDB when a Watch Next item omits them. */
+    static boolean tmdbFillMeta(Context c, ContinueWatchlist.Item it) {
+        if (it == null) return false;
+        boolean needYear = TextUtils.isEmpty(it.year);
+        boolean needGenre = TextUtils.isEmpty(it.genre);
+        if (!needYear && !needGenre) return false;
+        String k = tmdbKey(c);
+        if (TextUtils.isEmpty(k) || TextUtils.isEmpty(it.title)) return false;
+        boolean changed = false;
+        if (it.tmdbId <= 0 || needYear) {
+            JSONArray results = cachedGet(c, "https://api.themoviedb.org/3/search/multi?api_key=" + k
+                    + "&query=" + Uri.encode(it.title), "results");
+            if (results != null) {
+                for (int i = 0; i < results.length(); i++) {
+                    JSONObject o = results.optJSONObject(i);
+                    if (o == null) continue;
+                    String mt = o.optString("media_type", "");
+                    if (!"movie".equals(mt) && !"tv".equals(mt)) continue;
+                    if (it.tmdbId <= 0) {
+                        it.tmdbId = o.optLong("id");
+                        if (TextUtils.isEmpty(it.type)) it.type = "tv".equals(mt) ? "series" : "movie";
+                        changed = true;
+                    }
+                    if (needYear) {
+                        String date = o.optString("movie".equals(mt) ? "release_date" : "first_air_date", "");
+                        if (date.length() >= 4) {
+                            it.year = date.substring(0, 4);
+                            needYear = false;
+                            changed = true;
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        if (it.tmdbId > 0 && (needYear || needGenre)) {
+            String path = "series".equals(it.type) ? "tv" : "movie";
+            JSONObject detail = cachedGetObject(c, "https://api.themoviedb.org/3/" + path + "/" + it.tmdbId
+                    + "?api_key=" + k);
+            if (detail != null) {
+                if (needYear) {
+                    String date = detail.optString("series".equals(it.type) ? "first_air_date" : "release_date", "");
+                    if (date.length() >= 4) { it.year = date.substring(0, 4); changed = true; }
+                }
+                if (needGenre) {
+                    JSONArray gs = detail.optJSONArray("genres");
+                    if (gs != null && gs.length() > 0) {
+                        List<String> names = new ArrayList<>();
+                        for (int i = 0; i < gs.length() && names.size() < 2; i++) {
+                            JSONObject g = gs.optJSONObject(i);
+                            String name = g != null ? g.optString("name", "").trim() : "";
+                            if (!TextUtils.isEmpty(name)) names.add(name);
+                        }
+                        if (!names.isEmpty()) { it.genre = TextUtils.join(", ", names); changed = true; }
+                    }
+                }
+            }
+        }
+        return changed;
+    }
+
+    /** Ranked list of YouTube trailer keys for a title (addon metadata first, then TMDB videos API). */
+    static List<String> tmdbTrailerKeys(Context c, ContinueWatchlist.Item it) {
+        List<String> out = new ArrayList<>();
+        if (it == null) return out;
+        if (!TextUtils.isEmpty(it.trailerKey)) out.add(it.trailerKey.trim());
+        String k = tmdbKey(c);
+        if (TextUtils.isEmpty(k)) return out;
+        boolean isSeries = "series".equals(it.type);
+        long id = it.tmdbId;
+        if (id <= 0 && !TextUtils.isEmpty(it.imdbId)) {
+            if (it.imdbId.startsWith("tmdb:")) {
+                try { id = Long.parseLong(it.imdbId.substring(5).trim()); } catch (Throwable ignored) {}
+            } else if (it.imdbId.startsWith("tt")) {
+                String findUrl = "https://api.themoviedb.org/3/find/" + Uri.encode(it.imdbId)
+                        + "?api_key=" + k + "&external_source=imdb_id";
+                JSONArray matches = cachedGet(c, findUrl, isSeries ? "tv_results" : "movie_results");
+                if (matches == null || matches.length() == 0) {
+                    matches = cachedGet(c, findUrl, isSeries ? "movie_results" : "tv_results");
+                    if (matches != null && matches.length() > 0) isSeries = !isSeries;
+                }
+                if (matches != null && matches.length() > 0) {
+                    JSONObject m = matches.optJSONObject(0);
+                    if (m != null) id = m.optLong("id");
+                }
+            }
+        }
+        if (id <= 0) return out;
+        JSONArray videos = cachedGet(c, "https://api.themoviedb.org/3/" + (isSeries ? "tv" : "movie") + "/" + id
+                + "/videos?api_key=" + k, "results");
+        if (videos == null || videos.length() == 0) return out;
+        List<String> s4 = new ArrayList<>(), s3 = new ArrayList<>(), s2 = new ArrayList<>(), s1 = new ArrayList<>();
+        for (int i = 0; i < videos.length(); i++) {
+            JSONObject v = videos.optJSONObject(i);
+            if (v == null) continue;
+            if (!"YouTube".equalsIgnoreCase(v.optString("site"))) continue;
+            String key = v.optString("key", "").trim();
+            if (TextUtils.isEmpty(key) || out.contains(key)) continue;
+            String type = v.optString("type", "");
+            boolean official = v.optBoolean("official", false);
+            if ("Trailer".equalsIgnoreCase(type)) {
+                if (official) s4.add(key); else s3.add(key);
+            } else if ("Teaser".equalsIgnoreCase(type)) {
+                s2.add(key);
+            } else {
+                s1.add(key);
+            }
+        }
+        for (String key : s4) if (!out.contains(key)) out.add(key);
+        for (String key : s3) if (!out.contains(key)) out.add(key);
+        for (String key : s2) if (!out.contains(key)) out.add(key);
+        for (String key : s1) if (!out.contains(key)) out.add(key);
+        return out;
+    }
+
     // ---------------------------------------------------------------- public catalog fallback
 
     private static List<Row> catalogRows(Context c, Service s) {
@@ -353,7 +468,7 @@ final class Streaming {
 
     // ---------------------------------------------------------------- http + disk cache
 
-    private static JSONArray cachedGet(Context c, String url, String arrayKey) {
+    private static JSONObject cachedGetObject(Context c, String url) {
         try {
             File f = Img.file(c, "json:" + url);
             String body = null;
@@ -364,11 +479,16 @@ final class Streaming {
             }
             if (body == null && f.exists()) body = read(f);
             if (body == null) return null;
-            return new JSONObject(body).optJSONArray(arrayKey);
+            return new JSONObject(body);
         } catch (Throwable t) {
             Log.w(TAG, "get " + url.replaceAll("api_key=[^&]+", "api_key=…"), t);
             return null;
         }
+    }
+
+    private static JSONArray cachedGet(Context c, String url, String arrayKey) {
+        JSONObject obj = cachedGetObject(c, url);
+        return obj == null ? null : obj.optJSONArray(arrayKey);
     }
 
     private static String get(String url) {

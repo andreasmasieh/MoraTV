@@ -32,7 +32,7 @@ final class ContinueWatchlist {
     static final class Item {
         String pkg, title, episode, desc, longDesc, poster, thumb, logo, intentUri, channel;
         String genre, rating, year, contentRating;
-        String type, imdbId, posterTall, runtime;
+        String type, imdbId, posterTall, runtime, trailerKey;
         long tmdbId;
         long durationMs, positionMs, engaged;
         float posterAspect;

@@ -43,6 +43,7 @@ final class U {
     static final String P_AMBIENT_MIN = "ambient_min";
     static final String P_AMBIENT_CYCLE = "ambient_art_cycle";
     static final String P_HERO_SECS = "hero_secs";
+    static final String P_TRAILER_DELAY = "trailer_delay_secs";
     static final String P_HERO_FILL = "hero_fill";
     static final String P_NAME = "name";
     static final String P_GREET = "greet";

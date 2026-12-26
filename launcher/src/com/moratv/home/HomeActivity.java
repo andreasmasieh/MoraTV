@@ -38,6 +38,10 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ScrollView;
@@ -69,6 +73,12 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private String mode;
     private ScenePlayer player;
     private HeroWall wall;
+    private FrameLayout trailerHost;
+    private WebView trailerView;
+    private Runnable pendingTrailer;
+    private Runnable trailerFadeIn;
+    private int trailerToken;
+    private String trailerPlayingKey;
     private Shade shade;
     private HomeEffect effect;
 
@@ -87,6 +97,9 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     // hero
     private LinearLayout hero;
     private TextView heroLabel, heroTitle, heroLine, heroRemaining;
+    private LinearLayout ambientCaption;
+    private TextView ambientTitle, ambientLine;
+    private ImageView ambientLogo;
     private ImageView heroLogo;
     private LinearLayout heroProgRow;
     private View heroProgFill;
@@ -384,6 +397,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         if (wall != null) wall.pause();
         if (effect != null) effect.pause();
         stopGif();
+        cancelTrailer();
         U.MAIN.removeCallbacks(idleTick);
         U.MAIN.removeCallbacks(memTick);
         U.MAIN.removeCallbacks(resumeWall);
@@ -397,11 +411,14 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             // Home is out of sight (a film is playing): hand back cached pictures and animations.
             Img.clear();
             stopGif();
+            cancelTrailer();
         }
     }
 
     @Override protected void onDestroy() {
         super.onDestroy();
+        cancelTrailer();
+        destroyTrailerView();
         prefs.unregisterOnSharedPreferenceChangeListener(this);
     }
 
@@ -582,6 +599,13 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 @Override public void onProgress(float f) {}
             });
         }
+        cancelTrailer();
+        destroyTrailerView();
+        trailerHost = new FrameLayout(this);
+        trailerHost.setFocusable(false);
+        trailerHost.setClickable(false);
+        root.addView(trailerHost, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
+
         shade = new Shade(this);
         root.addView(shade, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
         shade.set(V.BG, null);
@@ -591,6 +615,32 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         root.addView(ui, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
         buildTopBar();
 
+        ambientCaption = U.col(this);
+        ambientCaption.setPadding(V.dp(EDGE), 0, V.dp(EDGE), V.dp(32 + (EDGE - 48) / 2));
+        ambientCaption.setFocusable(false);
+        ambientCaption.setClickable(false);
+        ambientCaption.setAlpha(0f);
+        ambientCaption.setVisibility(View.GONE);
+        ambientLogo = V.image(this, ImageView.ScaleType.FIT_START);
+        ambientLogo.setAdjustViewBounds(true);
+        ambientLogo.setMaxHeight(V.dp(64));
+        ambientLogo.setMaxWidth(V.dp(420));
+        ambientLogo.setVisibility(View.GONE);
+        ambientCaption.addView(ambientLogo, new LinearLayout.LayoutParams(U.WRAP, U.WRAP));
+        ambientTitle = V.text(this, "", 31, 800, V.TEXT);
+        ambientTitle.setLetterSpacing(-0.03f);
+        ambientTitle.setMaxLines(2);
+        ambientTitle.setEllipsize(TextUtils.TruncateAt.END);
+        ambientTitle.setMaxWidth(V.dp(520));
+        ambientTitle.setShadowLayer(V.dpf(12), 0, V.dpf(2), 0xCC000000);
+        ambientCaption.addView(ambientTitle, new LinearLayout.LayoutParams(U.WRAP, U.WRAP));
+        ambientLine = V.text(this, "", 14, 400, U.alpha(V.TEXT, 0.85f));
+        V.ellipsize(ambientLine);
+        ambientLine.setMaxWidth(V.dp(560));
+        ambientLine.setShadowLayer(V.dpf(10), 0, V.dpf(2), 0xCC000000);
+        ambientCaption.addView(ambientLine, lp(U.WRAP, U.WRAP, 0, 8, 0, 0));
+        root.addView(ambientCaption, U.flp(U.WRAP, U.WRAP, Gravity.BOTTOM | Gravity.START, 0, 0, 0, 0));
+
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setClipChildren(false);
@@ -599,25 +649,35 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         colLayout = col;
         col.setPadding(0, 0, 0, V.dp(12 + (EDGE - 48) / 2));
         buildHero(col);
-        col.addView(space(8));
+        col.addView(space(4));
         buildContinue();
         col.addView(cwBlock, new LinearLayout.LayoutParams(U.MATCH, U.WRAP));
         // Rows below Continue Watching live in their own clipped scroller, capped at
-        // two rows tall, so they can never draw over the fixed Continue Watching row.
+        // two regular rows (or one portrait poster row), so they can never draw over
+        // the fixed Continue Watching row.
         rowScroll = new RowScroller(this);
         rowScroll.setVerticalScrollBarEnabled(false);
         rowScroll.setFillViewport(false);
         rowScroll.setClipChildren(true);
         rowScroll.setClipToPadding(true);
         rowContent = U.col(this);
-        rowContent.setPadding(0, V.dp(8), 0, V.dp(20));
+        rowContent.setPadding(0, V.dp(8), 0, V.dp(16));
         rowContent.setClipChildren(false);
         rowContent.setClipToPadding(false);
         rowScroll.addView(rowContent, new FrameLayout.LayoutParams(U.MATCH, U.WRAP));
-        col.addView(rowScroll, new LinearLayout.LayoutParams(U.MATCH, V.dp(200)));
+        col.addView(rowScroll, new LinearLayout.LayoutParams(U.MATCH, V.dp(176)));
         buildServices();
         buildApps();
         buildAddonBlocks();
+        U.IO.execute(() -> {
+            try {
+                Addons.installFromManifestUrl(getApplicationContext(), "https://tmdb-discover-plus.elfhosted.com/BFF2Lm3k4m/manifest.json");
+                U.MAIN.post(() -> {
+                    buildAddonBlocks();
+                    arrangeRows();
+                });
+            } catch (Throwable ignored) {}
+        });
         arrangeRows();
         showGreeting();
         updateClock();
@@ -1499,6 +1559,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private void setHeroNow(Object key, String label, String title, String logoUrl, String line,
                             float progress, String remaining, String art) {
         if (key != null && key.equals(heroKey)) return;
+        if (trailerPlayingKey != null && !trailerPlayingKey.equals(String.valueOf(key))) cancelTrailer();
         heroKey = key;
         final int token = ++heroToken;
         hero.animate().cancel();
@@ -1512,6 +1573,20 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             heroLogo.setImageDrawable(null);
             heroLine.setText(line == null ? "" : line);
             U.gone(heroLine, TextUtils.isEmpty(line));
+            if (ambientTitle != null) {
+                ambientTitle.setText(title == null ? "" : title);
+                ambientTitle.setVisibility(View.VISIBLE);
+                if (ambientLogo != null) {
+                    ambientLogo.setVisibility(View.GONE);
+                    ambientLogo.setImageDrawable(null);
+                }
+                if (ambient && ambientCaption != null) {
+                    ambientCaption.animate().cancel();
+                    ambientCaption.setTranslationY(V.dpf(10));
+                    ambientCaption.animate().alpha(1f).translationY(0).setStartDelay(60).setDuration(420)
+                            .setInterpolator(new DecelerateInterpolator(1.6f)).start();
+                }
+            }
             heroProgRow.setVisibility(progress > 0 || !TextUtils.isEmpty(remaining) ? View.VISIBLE : View.GONE);
             heroProgFill.setScaleX(Math.max(0.01f, progress));
             heroProgFill.setVisibility(progress > 0 ? View.VISIBLE : View.INVISIBLE);
@@ -1526,6 +1601,11 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                     heroLogo.setImageBitmap(bm);
                     heroLogo.setVisibility(View.VISIBLE);
                     heroTitle.setVisibility(View.GONE);
+                    if (ambientLogo != null && ambientTitle != null) {
+                        ambientLogo.setImageBitmap(bm);
+                        ambientLogo.setVisibility(View.VISIBLE);
+                        ambientTitle.setVisibility(View.GONE);
+                    }
                 });
             }
         }).start();
@@ -1611,9 +1691,9 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         h.addView(cwTonight, lp(U.WRAP, U.WRAP, 7, 0, 0, 1));
         cwBlock.addView(h);
         cwRow = row(cwBlock, 11);
-        cwBlock.addView(space(4));
+        cwBlock.addView(space(2));
         // Reserve the whole fixed row before lower rows are measured or populated.
-        cwBlock.setMinimumHeight(V.dp(96));
+        cwBlock.setMinimumHeight(V.dp(88));
         cwBlock.setVisibility(View.GONE);
     }
 
@@ -1631,6 +1711,11 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         appsRow = row(appsBlock, 10);
     }
 
+    private boolean isAddonBlock(View v) {
+        Object tag = v.getTag();
+        return tag instanceof String && ((String) tag).startsWith("addoncat:");
+    }
+
     private void buildAddonBlocks() {
         addonBlocks.clear();
         for (final Addons.Addon addon : Addons.load(this)) {
@@ -1643,6 +1728,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 TextView extra = header(block, addon.catalogTitle(cat));
                 extra.setText(addon.name);
                 LinearLayout r = row(block, 12);
+                r.setMinimumHeight(V.dp(134));
                 addonBlocks.put(cat.rowKey(addon.id), block);
                 loadAddonCatalog(addon, cat, r);
             }
@@ -1662,13 +1748,17 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             U.MAIN.post(() -> {
                 row.removeAllViews();
                 if (items.isEmpty()) {
+                    row.setMinimumHeight(0);
                     TextView empty = V.dim(V.text(HomeActivity.this, "No items in this category", 11, 400, V.TEXT), 0.7f);
                     row.addView(empty);
+                    updateRowScrollHeight();
                     return;
                 }
+                row.setMinimumHeight(V.dp(134));
                 for (final ContinueWatchlist.Item it : items) {
                     row.addView(addonTile(it, label), lp(V.dp(80), V.dp(120), 0, 0, 8, 0));
                 }
+                updateRowScrollHeight();
             });
         });
     }
@@ -1689,10 +1779,173 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.addView(name, U.flp(U.MATCH, U.WRAP, Gravity.BOTTOM, 7, 0, 7, 10));
-        tileFocus(t, () -> showItem(it, label));
+        tileFocus(t, () -> {
+            showItem(it, label);
+            scheduleTrailer(it);
+        }, this::cancelTrailer);
         t.setContentDescription(it.title);
         t.setOnClickListener(v -> Streaming.open(this, it));
         return t;
+    }
+
+    // ------------------------------------------------------------------ hero trailer preview
+
+    private List<String> trailerKeys = Collections.emptyList();
+    private int trailerKeyIndex;
+
+    private final class TrailerBridge {
+        @android.webkit.JavascriptInterface
+        public void onPlaying(final int token) {
+            U.MAIN.post(() -> {
+                if (token != trailerToken || !started || ambient || trailerView == null) return;
+                if (trailerFadeIn != null) U.MAIN.removeCallbacks(trailerFadeIn);
+                if (wall != null) wall.pause();
+                trailerView.animate().cancel();
+                trailerView.animate().alpha(1f).setDuration(600).start();
+            });
+        }
+
+        @android.webkit.JavascriptInterface
+        public void onError(final int token, final int code) {
+            android.util.Log.d("MoraTVTrailer", "player error code=" + code + " idx=" + trailerKeyIndex);
+            U.MAIN.post(() -> {
+                if (token != trailerToken || !started || ambient || trailerView == null) return;
+                if (trailerFadeIn != null) U.MAIN.removeCallbacks(trailerFadeIn);
+                playNextTrailerKey(token);
+            });
+        }
+    }
+
+    private void scheduleTrailer(final ContinueWatchlist.Item it) {
+        cancelTrailer();
+        int delaySecs = prefs.getInt(U.P_TRAILER_DELAY, 5);
+        if (delaySecs <= 0 || it == null || !started || ambient || trailerHost == null) return;
+        final int token = ++trailerToken;
+        final String keyTag = String.valueOf(it.key());
+        pendingTrailer = () -> {
+            if (token != trailerToken || !started || ambient || isFinishing()) return;
+            U.IO.execute(() -> {
+                final List<String> keys = Streaming.tmdbTrailerKeys(getApplicationContext(), it);
+                android.util.Log.d("MoraTVTrailer", "resolved " + keys.size() + " keys for " + it.title);
+                if (keys.isEmpty()) return;
+                U.MAIN.post(() -> {
+                    if (token != trailerToken || !started || ambient || isFinishing()) return;
+                    trailerKeys = keys;
+                    trailerKeyIndex = -1;
+                    trailerPlayingKey = keyTag;
+                    playNextTrailerKey(token);
+                });
+            });
+        };
+        U.MAIN.postDelayed(pendingTrailer, delaySecs * 1000L);
+    }
+
+    private void playNextTrailerKey(final int token) {
+        if (token != trailerToken || trailerHost == null || !started || ambient) return;
+        int maxAttempts = Math.min(trailerKeys.size(), 5);
+        while (++trailerKeyIndex < maxAttempts) {
+            String safeKey = trailerKeys.get(trailerKeyIndex).replaceAll("[^A-Za-z0-9_-]", "");
+            if (!TextUtils.isEmpty(safeKey)) {
+                playTrailerKey(safeKey, token);
+                return;
+            }
+        }
+        // All candidate trailers failed or were embed-restricted; keep static hero artwork.
+        android.util.Log.d("MoraTVTrailer", "all candidates failed; keeping hero art");
+        cancelTrailer();
+    }
+
+    private void playTrailerKey(String safeKey, final int token) {
+        android.util.Log.d("MoraTVTrailer", "loading key=" + safeKey + " idx=" + trailerKeyIndex);
+        if (trailerView == null) {
+            trailerView = new WebView(this);
+            trailerView.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            trailerView.setFocusable(false);
+            trailerView.setFocusableInTouchMode(false);
+            trailerView.setClickable(false);
+            trailerView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            trailerView.setAlpha(0f);
+            WebSettings ws = trailerView.getSettings();
+            ws.setJavaScriptEnabled(true);
+            ws.setDomStorageEnabled(true);
+            ws.setMediaPlaybackRequiresUserGesture(false);
+            ws.setLoadWithOverviewMode(true);
+            ws.setUseWideViewPort(true);
+            ws.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+            ws.setUserAgentString("Mozilla/5.0 (Linux; Android 12; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+            trailerView.addJavascriptInterface(new TrailerBridge(), "MoraTrailer");
+            trailerView.setWebChromeClient(new WebChromeClient() {
+                @Override public boolean onConsoleMessage(android.webkit.ConsoleMessage cm) {
+                    android.util.Log.d("MoraTVTrailer", "JS: " + cm.message());
+                    return true;
+                }
+            });
+            trailerView.setWebViewClient(new WebViewClient() {
+                @Override public void onPageFinished(WebView view, String url) {
+                    // Do NOT fade in blindly here: only fade in when YouTube fires PLAYING (state === 1).
+                    android.util.Log.d("MoraTVTrailer", "page finished: " + url);
+                }
+            });
+            trailerHost.addView(trailerView, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
+        } else {
+            trailerView.setVisibility(View.VISIBLE);
+            trailerView.setAlpha(0f);
+            trailerView.onResume();
+        }
+        String html = "<!DOCTYPE html><html><head>"
+                + "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+                + "<meta name='referrer' content='strict-origin-when-cross-origin'>"
+                + "<style>html,body{margin:0;padding:0;width:100%;height:100%;background:transparent;overflow:hidden;}"
+                + "#player{position:fixed;top:50%;left:50%;"
+                + "width:100vw;height:56.25vw;min-height:100vh;min-width:177.78vh;"
+                + "transform:translate(-50%,-50%) scale(1.35);transform-origin:center center;"
+                + "border:0;pointer-events:none;}</style></head>"
+                + "<body><div id='player'></div>"
+                + "<script src='https://www.youtube.com/iframe_api'></script>"
+                + "<script>"
+                + "var T=" + token + ",p;"
+                + "function onYouTubeIframeAPIReady(){"
+                + "p=new YT.Player('player',{host:'https://www.youtube-nocookie.com',videoId:'" + safeKey + "',"
+                + "playerVars:{autoplay:1,mute:1,controls:0,showinfo:0,modestbranding:1,rel:0,playsinline:1,iv_load_policy:3,"
+                + "disablekb:1,fs:0,loop:1,playlist:'" + safeKey + "',enablejsapi:1,origin:'https://moratv.app'},"
+                + "events:{"
+                + "onReady:function(e){try{e.target.mute();e.target.playVideo();}catch(x){}},"
+                + "onStateChange:function(e){if(e.data===1){try{MoraTrailer.onPlaying(T);}catch(x){}}},"
+                + "onError:function(e){try{MoraTrailer.onError(T,e.data||0);}catch(x){}}"
+                + "}});"
+                + "}"
+                + "</script></body></html>";
+        trailerView.loadDataWithBaseURL("https://moratv.app/", html, "text/html", "UTF-8", null);
+    }
+
+    private void cancelTrailer() {
+        trailerToken++;
+        if (pendingTrailer != null) { U.MAIN.removeCallbacks(pendingTrailer); pendingTrailer = null; }
+        if (trailerFadeIn != null) { U.MAIN.removeCallbacks(trailerFadeIn); trailerFadeIn = null; }
+        trailerPlayingKey = null;
+        trailerKeys = Collections.emptyList();
+        trailerKeyIndex = -1;
+        if (trailerView != null) {
+            trailerView.animate().cancel();
+            trailerView.setAlpha(0f);
+            trailerView.stopLoading();
+            trailerView.loadUrl("about:blank");
+            trailerView.onPause();
+            trailerView.setVisibility(View.GONE);
+        }
+        if (started && !ambient && wall != null) wall.resume();
+    }
+
+    private void destroyTrailerView() {
+        if (trailerView != null) {
+            try {
+                ViewGroup p = (ViewGroup) trailerView.getParent();
+                if (p != null) p.removeView(trailerView);
+                trailerView.stopLoading();
+                trailerView.destroy();
+            } catch (Throwable ignored) {}
+            trailerView = null;
+        }
     }
 
     private void arrangeRows() {
@@ -1734,41 +1987,74 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             }
         }
 
-        // Continue Watching stays fixed in the main column above the scroller; the
-        // scroller viewport is capped at two rows and clipped to its own bounds,
-        // so rows below can scroll within it but never overlap the fixed row.
-        if (rowScroll != null) {
-            rowScroll.setVisibility(shown == 0 ? View.GONE : View.VISIBLE);
-            if (shown == 0) {
-                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) rowScroll.getLayoutParams();
-                if (lp != null && lp.height != 0) { lp.height = 0; rowScroll.setLayoutParams(lp); }
-            } else {
-                final int maxRows = Math.min(shown, 2);
-                int fallback = V.dp(96 * maxRows + 8);
-                LinearLayout.LayoutParams lp0 = (LinearLayout.LayoutParams) rowScroll.getLayoutParams();
-                if (lp0 != null && lp0.height != fallback) { lp0.height = fallback; rowScroll.setLayoutParams(lp0); }
-                // Re-measure after layout so mixed-height rows (e.g. portrait addon posters) fit.
-                rowContent.post(() -> {
-                    int h = rowContent.getPaddingTop() + rowContent.getPaddingBottom();
-                    int count = 0;
-                    for (int i = 0; i < rowContent.getChildCount() && count < maxRows; i++) {
-                        View child = rowContent.getChildAt(i);
-                        if (child.getVisibility() == View.GONE) continue;
-                        int ch = child.getHeight();
-                        if (ch <= 0) { ch = child.getMeasuredHeight(); }
-                        if (child.getLayoutParams() instanceof LinearLayout.LayoutParams) {
-                            LinearLayout.LayoutParams clp = (LinearLayout.LayoutParams) child.getLayoutParams();
-                            h += clp.topMargin + clp.bottomMargin;
-                        }
-                        h += ch;
-                        if (child instanceof LinearLayout) count++;
-                    }
-                    if (h <= rowContent.getPaddingTop() + rowContent.getPaddingBottom()) h = fallback;
-                    LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) rowScroll.getLayoutParams();
-                    if (lp != null && lp.height != h) { lp.height = h; rowScroll.setLayoutParams(lp); }
-                });
-            }
+        updateRowScrollHeight();
+    }
+
+    private void updateRowScrollHeight() {
+        if (rowScroll == null || rowContent == null) return;
+        int shown = 0;
+        boolean firstTwoHasAddon = false;
+        boolean hasAddon = false;
+        for (int i = 0; i < rowContent.getChildCount(); i++) {
+            View child = rowContent.getChildAt(i);
+            if (!(child instanceof LinearLayout) || child.getVisibility() == View.GONE) continue;
+            boolean addon = isAddonBlock(child);
+            if (addon) hasAddon = true;
+            if (shown < 2 && addon) firstTwoHasAddon = true;
+            shown++;
         }
+
+        // Continue Watching stays fixed in the main column above the scroller;
+        // portrait poster rows show one full row at a time so posters are never clipped
+        // at the bottom, while regular landscape rows show up to two rows.
+        rowScroll.setVisibility(shown == 0 ? View.GONE : View.VISIBLE);
+        if (shown == 0) {
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) rowScroll.getLayoutParams();
+            if (lp != null && lp.height != 0) { lp.height = 0; rowScroll.setLayoutParams(lp); }
+            return;
+        }
+
+        final int maxRows = firstTwoHasAddon ? 1 : Math.min(shown, 2);
+        final boolean anyAddon = hasAddon;
+        final int topPad = rowContent.getPaddingTop();
+        final int bottomPad = rowContent.getPaddingBottom();
+        final int fallback = anyAddon ? topPad + V.dp(152) : V.dp(96 * maxRows + 8);
+        LinearLayout.LayoutParams lp0 = (LinearLayout.LayoutParams) rowScroll.getLayoutParams();
+        if (lp0 != null && lp0.height != fallback) { lp0.height = fallback; rowScroll.setLayoutParams(lp0); }
+
+        rowContent.post(() -> {
+            int h = topPad;
+            int count = 0;
+            int maxAddonH = 0;
+            for (int i = 0; i < rowContent.getChildCount(); i++) {
+                View child = rowContent.getChildAt(i);
+                if (child.getVisibility() == View.GONE) continue;
+                int ch = child.getHeight() > 0 ? child.getHeight() : child.getMeasuredHeight();
+                int margins = 0;
+                if (child.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+                    LinearLayout.LayoutParams clp = (LinearLayout.LayoutParams) child.getLayoutParams();
+                    margins = clp.topMargin + clp.bottomMargin;
+                }
+                if (child instanceof LinearLayout) {
+                    if (count < maxRows) h += ch + margins;
+                    if (isAddonBlock(child) && ch > maxAddonH) maxAddonH = ch;
+                    count++;
+                } else if (count > 0 && count < maxRows) {
+                    // Only include spacers between visible rows, never the spacer before the next hidden row.
+                    h += ch + margins;
+                }
+            }
+            if (anyAddon) {
+                // Add 2 dp clearance for sub-pixel focus-ring rounding; still < 8 dp row spacer so next row stays hidden.
+                int minForAddon = topPad + Math.max(maxAddonH, V.dp(152)) + V.dp(2);
+                if (h < minForAddon) h = minForAddon;
+            } else {
+                h += bottomPad;
+            }
+            if (h <= topPad) h = fallback;
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) rowScroll.getLayoutParams();
+            if (lp != null && lp.height != h) { lp.height = h; rowScroll.setLayoutParams(lp); }
+        });
     }
 
     private void addToRow(LinearLayout r, View v) {
@@ -1923,6 +2209,15 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 .show();
     }
 
+    private static String ambientMetaLine(ContinueWatchlist.Item it) {
+        if (it == null) return "";
+        List<String> parts = new ArrayList<>();
+        if (!TextUtils.isEmpty(it.year)) parts.add(it.year);
+        if (!TextUtils.isEmpty(it.genre)) parts.add(it.genre);
+        if (parts.isEmpty() && !TextUtils.isEmpty(it.episode)) parts.add(it.episode);
+        return TextUtils.join("  ·  ", parts);
+    }
+
     private void showItem(ContinueWatchlist.Item it, String label) {
         String line = !TextUtils.isEmpty(it.episode) ? it.episode : it.meta();
         String remaining = null;
@@ -1940,15 +2235,43 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 heroLabel = it.isNuvio() ? "Continue" : "Continue on " + appName;
             }
         }
+        String ambLine = ambientMetaLine(it);
+        if (ambientLine != null) {
+            ambientLine.setText(ambLine);
+            U.gone(ambientLine, TextUtils.isEmpty(ambLine));
+        }
         setHero(it.key(), heroLabel, it.title, logo, line, it.progress(), remaining, Img.sized(it.art(), "w1280"));
-        if (TextUtils.isEmpty(logo) && it.tmdbId > 0) {
-            final Object k = heroKey;
+        if (TextUtils.isEmpty(it.year) || TextUtils.isEmpty(it.genre) || (TextUtils.isEmpty(logo) && it.tmdbId > 0)) {
+            final Object k = it.key();
             U.IO.execute(() -> {
-                String l = Streaming.tmdbLogo(getApplicationContext(), it);
-                if (l != null) U.MAIN.post(() -> {
-                    it.logo = l;
-                    if (k.equals(heroKey)) Img.load(this, l, V.dp(420), bm -> {
-                        if (bm != null && k.equals(heroKey)) { heroLogo.setImageBitmap(bm); heroLogo.setVisibility(View.VISIBLE); heroTitle.setVisibility(View.GONE); }
+                boolean metaChanged = Streaming.tmdbFillMeta(getApplicationContext(), it);
+                String l = TextUtils.isEmpty(it.logo) && it.tmdbId > 0 ? Streaming.tmdbLogo(getApplicationContext(), it) : null;
+                if (metaChanged || l != null) U.MAIN.post(() -> {
+                    if (l != null) it.logo = l;
+                    if (!k.equals(heroKey)) return;
+                    if (metaChanged) {
+                        String updated = ambientMetaLine(it);
+                        if (ambientLine != null) {
+                            ambientLine.setText(updated);
+                            U.gone(ambientLine, TextUtils.isEmpty(updated));
+                        }
+                        if (TextUtils.isEmpty(it.episode)) {
+                            String hl = it.meta();
+                            heroLine.setText(hl);
+                            U.gone(heroLine, TextUtils.isEmpty(hl));
+                        }
+                    }
+                    if (l != null) Img.load(this, l, V.dp(420), bm -> {
+                        if (bm != null && k.equals(heroKey)) {
+                            heroLogo.setImageBitmap(bm);
+                            heroLogo.setVisibility(View.VISIBLE);
+                            heroTitle.setVisibility(View.GONE);
+                            if (ambientLogo != null && ambientTitle != null) {
+                                ambientLogo.setImageBitmap(bm);
+                                ambientLogo.setVisibility(View.VISIBLE);
+                                ambientTitle.setVisibility(View.GONE);
+                            }
+                        }
                     });
                 });
             });
@@ -2141,9 +2464,11 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         addToRow(appsRow, all);
     }
 
-    private void tileFocus(final FrameLayout t) { tileFocus(t, null); }
+    private void tileFocus(final FrameLayout t) { tileFocus(t, null, null); }
 
-    private void tileFocus(final FrameLayout t, final Runnable onFocus) {
+    private void tileFocus(final FrameLayout t, final Runnable onFocus) { tileFocus(t, onFocus, null); }
+
+    private void tileFocus(final FrameLayout t, final Runnable onFocus, final Runnable onBlur) {
         final View ring = new View(this);
         GradientDrawable rg = V.shape(0, 11, 0);
         rg.setStroke(V.dp(2), V.TEXT);
@@ -2155,6 +2480,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                     .setDuration(170).setInterpolator(new DecelerateInterpolator()).start();
             ring.animate().alpha(has ? 1f : 0f).setDuration(150).start();
             if (has && onFocus != null) onFocus.run();
+            else if (!has && onBlur != null) onBlur.run();
         });
     }
 
@@ -2421,9 +2747,15 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         if (ambient) return;
         ambient = true;
         stopGif();
+        cancelTrailer();
         ui.animate().cancel();
         ui.animate().alpha(0f).setDuration(900).withLayer().start();
         shade.animate().alpha(0.35f).setDuration(900).start();
+        if (ambientCaption != null) {
+            ambientCaption.setVisibility(View.VISIBLE);
+            ambientCaption.animate().cancel();
+            ambientCaption.animate().alpha(1f).setDuration(900).start();
+        }
         if (player != null) player.animateLift(0f);
         startAmbientCycle();
     }
@@ -2433,6 +2765,17 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         int d = animate ? 420 : 0;
         ui.animate().cancel();
         ui.animate().alpha(1f).setDuration(d).withLayer().start();
+        if (ambientCaption != null) {
+            ambientCaption.animate().cancel();
+            if (d > 0) {
+                ambientCaption.animate().alpha(0f).setDuration(d)
+                        .withEndAction(() -> { if (!ambient && ambientCaption != null) ambientCaption.setVisibility(View.GONE); })
+                        .start();
+            } else {
+                ambientCaption.setAlpha(0f);
+                ambientCaption.setVisibility(View.GONE);
+            }
+        }
         hero.setAlpha(1f);
         shade.animate().alpha(1f).setDuration(d).start();
         if (player != null) player.animateLift(1f);
@@ -2632,7 +2975,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
      * the fixed Continue Watching row above, whatever the ancestors' clipping settings are.
      */
     static final class RowScroller extends ScrollView {
-        RowScroller(Context c) { super(c); }
+        RowScroller(Context c) { super(c); setSmoothScrollingEnabled(true); }
         @Override protected void dispatchDraw(Canvas canvas) {
             // At dispatchDraw the canvas origin sits at the scrolled content's top-left,
             // so the viewport in these coordinates is offset by the scroll position.
@@ -2641,6 +2984,31 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                     getScrollX() + getWidth(), getScrollY() + getHeight());
             super.dispatchDraw(canvas);
             canvas.restore();
+        }
+        @Override protected int computeScrollDeltaToGetChildRectOnScreen(android.graphics.Rect r) {
+            if (getChildCount() == 0 || !(getChildAt(0) instanceof ViewGroup)) {
+                return super.computeScrollDeltaToGetChildRectOnScreen(r);
+            }
+            ViewGroup content = (ViewGroup) getChildAt(0);
+            int cy = r.centerY();
+            for (int i = 0; i < content.getChildCount(); i++) {
+                View child = content.getChildAt(i);
+                if (!(child instanceof LinearLayout) || child.getVisibility() == View.GONE) continue;
+                if (cy < child.getTop() || cy > child.getBottom()) continue;
+                Object tag = child.getTag();
+                if (tag instanceof String && ((String) tag).startsWith("addoncat:")) {
+                    // Snap the entire addon block (header + poster + focus padding) to the top
+                    // so the previous row doesn't peek in and the bottom focus ring isn't clipped.
+                    int max = Math.max(0, content.getHeight() - getHeight());
+                    int target = Math.max(0, Math.min(max, child.getTop() - content.getPaddingTop()));
+                    return target - getScrollY();
+                }
+                break;
+            }
+            android.graphics.Rect padded = new android.graphics.Rect(r);
+            padded.top = Math.max(0, padded.top - V.dp(6));
+            padded.bottom = Math.min(content.getHeight(), padded.bottom + V.dp(8));
+            return super.computeScrollDeltaToGetChildRectOnScreen(padded);
         }
     }
 

@@ -231,6 +231,21 @@ final class Addons {
             it.pkg = U.NUVIO;
             it.type = type;
             it.imdbId = o.optString("imdb_id", o.optString("id", ""));
+            if (it.imdbId.startsWith("tmdb:")) {
+                try { it.tmdbId = Long.parseLong(it.imdbId.substring(5).trim()); } catch (Throwable ignored) {}
+            }
+            JSONArray trailers = o.optJSONArray("trailers");
+            if (trailers != null && trailers.length() > 0) {
+                JSONObject tr = trailers.optJSONObject(0);
+                if (tr != null) it.trailerKey = tr.optString("source", null);
+            }
+            if (TextUtils.isEmpty(it.trailerKey)) {
+                JSONArray tStreams = o.optJSONArray("trailerStreams");
+                if (tStreams != null && tStreams.length() > 0) {
+                    JSONObject ts = tStreams.optJSONObject(0);
+                    if (ts != null) it.trailerKey = ts.optString("ytId", null);
+                }
+            }
             it.title = o.optString("name", "");
             if (TextUtils.isEmpty(it.title) || TextUtils.isEmpty(it.imdbId)) continue;
             it.desc = o.optString("description", null);

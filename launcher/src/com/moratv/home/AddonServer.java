@@ -16,16 +16,22 @@ import java.net.Socket;
 import java.net.URLDecoder;
 import java.util.Enumeration;
 
-/** Tiny local HTTP server for installing addon manifest URLs from a phone. */
+/** Tiny local HTTP server for installing addon manifest URLs or entering the TMDB API key from a phone. */
 final class AddonServer {
     interface Callback {
         void onInstalled(Addons.Addon addon);
         void onError(String msg);
     }
 
+    interface TmdbCallback {
+        void onSaved(String key);
+        void onError(String msg);
+    }
+
     private static final String TAG = "MoraTVAddonServer";
     private final Context app;
     private final Callback cb;
+    private final TmdbCallback tmdbCb;
     private final Handler main = new Handler(Looper.getMainLooper());
     private ServerSocket server;
     private Thread thread;
@@ -34,6 +40,13 @@ final class AddonServer {
     AddonServer(Context c, Callback cb) {
         this.app = c.getApplicationContext();
         this.cb = cb;
+        this.tmdbCb = null;
+    }
+
+    AddonServer(Context c, TmdbCallback tmdbCb) {
+        this.app = c.getApplicationContext();
+        this.cb = null;
+        this.tmdbCb = tmdbCb;
     }
 
     synchronized String start() {
@@ -102,7 +115,25 @@ final class AddonServer {
                     body = new String(buf, 0, read);
                 }
 
-                if ("POST".equalsIgnoreCase(method) && path.startsWith("/install")) {
+                if (tmdbCb != null) {
+                    if ("POST".equalsIgnoreCase(method) && path.startsWith("/tmdb")) {
+                        String key = param(body, "key").trim();
+                        try {
+                            U.prefs(app).edit().putString("tmdb_key", key).apply();
+                            String msg = key.isEmpty()
+                                    ? "<p class='ok'>TMDB API key cleared.</p>"
+                                    : "<p class='ok'>TMDB API key saved.</p>";
+                            respond(sock, 200, page("TMDB API key", msg + "<p>You can close this page and go back to your TV.</p>"));
+                            main.post(() -> tmdbCb.onSaved(key));
+                        } catch (Throwable t) {
+                            respond(sock, 200, page("Error", "<p class='err'>" + esc(String.valueOf(t.getMessage())) + "</p><p><a href='/'>Try again</a></p>"));
+                            final String msg = String.valueOf(t.getMessage());
+                            main.post(() -> tmdbCb.onError(msg));
+                        }
+                    } else {
+                        respond(sock, 200, page("TMDB API key", tmdbForm()));
+                    }
+                } else if ("POST".equalsIgnoreCase(method) && path.startsWith("/install")) {
                     String url = param(body, "url");
                     try {
                         final Addons.Addon addon = Addons.installFromManifestUrl(app, url);
@@ -156,6 +187,15 @@ final class AddonServer {
                 + "<button type='submit'>Install</button>"
                 + "</form>"
                 + "<p class='hint'>Example: https://v3-cinemeta.strem.io/manifest.json</p>";
+    }
+
+    private static String tmdbForm() {
+        return "<p>Paste your TMDB v3 API key to enable trailer previews and TMDB lists on MoraTV.</p>"
+                + "<form method='post' action='/tmdb'>"
+                + "<input name='key' placeholder='TMDB API key' autofocus />"
+                + "<button type='submit'>Save key</button>"
+                + "</form>"
+                + "<p class='hint'>Get a free key from themoviedb.org &rarr; Settings &rarr; API. Submit empty to clear.</p>";
     }
 
     private static String page(String title, String body) {
