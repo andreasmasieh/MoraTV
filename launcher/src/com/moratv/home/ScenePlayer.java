@@ -30,6 +30,7 @@ final class ScenePlayer extends FrameLayout implements SurfaceHolder.Callback, G
     }
 
     private static final String TAG = "MoraTVScenes";
+    private static final long MAX_POSTER_PIXELS = 1920L * 1080L;
 
     private final SurfaceView surface;
     private final ImageView poster;
@@ -149,9 +150,17 @@ final class ScenePlayer extends FrameLayout implements SurfaceHolder.Callback, G
     private Bitmap loadPoster(Scene s) {
         if (s.poster == null) return null;
         try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(s.poster.getAbsolutePath(), bounds);
+            int sample = 1;
+            while ((long) (bounds.outWidth / (sample * 2))
+                    * (bounds.outHeight / (sample * 2)) > MAX_POSTER_PIXELS) {
+                sample *= 2;
+            }
             BitmapFactory.Options o = new BitmapFactory.Options();
             o.inPreferredConfig = Bitmap.Config.RGB_565;
-            o.inSampleSize = U.W >= 1900 ? 1 : 2;
+            o.inSampleSize = sample;
             return BitmapFactory.decodeFile(s.poster.getAbsolutePath(), o);
         } catch (Throwable t) {
             return null;
