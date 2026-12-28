@@ -81,7 +81,7 @@ public class SettingsActivity extends Activity {
             V.ensurePanel(panel, 20, 0x2A0D1119, U.alpha(U.mix(V.BG, 0xFFFFFFFF, 0.1f), 0.95f), V.LINE);
         }
         panel.setElevation(U.f(20));
-        root.addView(panel, U.flp(U.s(600), U.MATCH, Gravity.END, 0, 24, 24, 24));
+        root.addView(panel, U.flp(U.s(600), U.MATCH, Gravity.END, 0, 16, 24, 16));
 
         ScrollView sv = new ScrollView(this);
         sv.setVerticalScrollBarEnabled(false);
@@ -89,7 +89,7 @@ public class SettingsActivity extends Activity {
         sv.setFadingEdgeLength(U.s(40));
         sv.setClipToPadding(false);
         list = U.col(this);
-        list.setPadding(U.s(34), U.s(30), U.s(34), U.s(40));
+        list.setPadding(U.s(34), U.s(24), U.s(34), U.s(40));
         sv.addView(list, new FrameLayout.LayoutParams(U.MATCH, U.WRAP));
         panel.addView(sv, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
         setContentView(root);
@@ -105,11 +105,6 @@ public class SettingsActivity extends Activity {
     @Override protected void onStop() {
         Glass.pause(this);
         super.onStop();
-    }
-
-    @Override public boolean dispatchKeyEvent(KeyEvent e) {
-        Liquid.towards(e);
-        return super.dispatchKeyEvent(e);
     }
 
     @Override protected void onResume() {
@@ -130,9 +125,7 @@ public class SettingsActivity extends Activity {
         dimView.setBackground(new GradientDrawable(GradientDrawable.Orientation.RIGHT_LEFT,
                 V.isFrosted()
                         ? new int[] {0x70000000, 0x28000000, 0x00000000}
-                        : V.isLiquid()
-                                ? new int[] {0x99000000, 0x44000000, 0x00000000}
-                                : new int[] {0xCC000000, 0x8C000000, 0x33000000}));
+                        : new int[] {0xCC000000, 0x8C000000, 0x33000000}));
     }
 
     private void build() {
@@ -151,7 +144,7 @@ public class SettingsActivity extends Activity {
         TextView h = V.text(this, "MoraTV", 26, 800, 0xFFFFFFFF);
         list.addView(h);
         TextView sub = U.text(this, "A personalized home for stream enthusiasts", 13, 0x99FFFFFF, U.REG);
-        list.addView(sub, U.llp(U.WRAP, U.WRAP, 0, 8, 0, 6));
+        list.addView(sub, U.llp(U.WRAP, U.WRAP, 0, 4, 0, 3));
 
         section("APPEARANCE & DISPLAY", Icon.PALETTE);
         selection("Theme", this::uiThemeName, () -> cycleUiTheme(-1), () -> cycleUiTheme(1));
@@ -355,7 +348,7 @@ public class SettingsActivity extends Activity {
         row.setPadding(U.s(16), U.s(12), U.s(16), U.s(12));
         row.setFocusable(true);
         row.setFocusableInTouchMode(true);
-        if (V.isGlass()) V.ensurePanel(row, 12, 0x1F0F131B, 0x08FFFFFF, 0);
+        if (V.isGlass()) V.ensurePanel(row, settingPillRadius(), 0x1F0F131B, 0x08FFFFFF, 0);
         else row.setBackground(U.round(0x08FFFFFF, 12));
         final TextView tv = U.text(this, label, 14, on ? 0xFFFFFFFF : 0x88FFFFFF, U.REG);
         row.addView(tv, new LinearLayout.LayoutParams(0, U.WRAP, 1f));
@@ -369,9 +362,8 @@ public class SettingsActivity extends Activity {
 
     private void focusSimpleRow(View v, boolean has) {
         if (V.isGlass()) {
-            Glass.Panel gp = V.ensurePanel(v, 12, 0x1F0F131B, 0x08FFFFFF, 0);
+            Glass.Panel gp = V.ensurePanel(v, settingPillRadius(), 0x1F0F131B, 0x08FFFFFF, 0);
             if (gp != null) gp.setLit(has);
-            if (V.isLiquid()) Liquid.focus(v, has, 1.012f);
         } else {
             v.setBackground(has ? U.round(V.accentTint(), 12) : U.round(0x08FFFFFF, 12));
         }
@@ -382,7 +374,7 @@ public class SettingsActivity extends Activity {
         row.setPadding(U.s(16), U.s(12), U.s(16), U.s(12));
         row.setFocusable(true);
         row.setFocusableInTouchMode(true);
-        if (V.isGlass()) V.ensurePanel(row, 12, 0x1F0F131B, 0x08FFFFFF, 0);
+        if (V.isGlass()) V.ensurePanel(row, settingPillRadius(), 0x1F0F131B, 0x08FFFFFF, 0);
         else row.setBackground(U.round(0x08FFFFFF, 12));
         final TextView tv = U.text(this, text, 14, 0xFFFFFFFF, U.REG);
         row.addView(tv, new LinearLayout.LayoutParams(0, U.WRAP, 1f));
@@ -628,15 +620,17 @@ public class SettingsActivity extends Activity {
         TextView t = U.text(this, title, 11.5f, accent, U.MED);
         t.setLetterSpacing(0.2f);
         row.addView(t);
-        list.addView(row, U.llp(U.WRAP, U.WRAP, 4, 28, 0, 10));
+        list.addView(row, U.llp(U.WRAP, U.WRAP, 4, 18, 0, 6));
     }
+
+    private float settingPillRadius() { return V.isGlass() ? 18f : 12f; }
 
     private LinearLayout rowBase(String title, String subtitle) {
         final LinearLayout row = U.row(this);
         row.setPadding(U.s(18), U.s(13), U.s(18), U.s(13));
         row.setFocusable(true);
         row.setFocusableInTouchMode(true);
-        if (V.isGlass()) V.ensurePanel(row, 12, 0x1F0F131B, 0x0DFFFFFF, 0);
+        if (V.isGlass()) V.ensurePanel(row, settingPillRadius(), 0x1F0F131B, 0x0DFFFFFF, 0);
         else row.setBackground(U.round(0x0DFFFFFF, 14));
         LinearLayout texts = U.col(this);
         TextView tt = U.text(this, title, 16, 0xFFFFFFFF, U.MED);
@@ -654,10 +648,9 @@ public class SettingsActivity extends Activity {
     private void focusStyle(final View row, final TextView value) {
         row.setOnFocusChangeListener((v, has) -> {
             if (V.isGlass()) {
-                Glass.Panel gp = V.ensurePanel(row, 12, 0x1F0F131B, 0x0DFFFFFF, 0);
+                Glass.Panel gp = V.ensurePanel(row, settingPillRadius(), 0x1F0F131B, 0x0DFFFFFF, 0);
                 if (gp != null) gp.setLit(has);
                 if (value != null) value.setTextColor(0xB3FFFFFF);
-                if (V.isLiquid()) Liquid.focus(row, has, 1.012f);
             } else {
                 v.setBackground(has ? U.round(V.accentTint(), 14) : U.round(0x0DFFFFFF, 14));
             }
@@ -711,7 +704,7 @@ public class SettingsActivity extends Activity {
                 Glass.refreshTint();
                 for (Runnable refresher : refreshers) refresher.run();
                 if (row.hasFocus()) {
-                    Glass.Panel panel = V.ensurePanel(row, 12, 0x1F0F131B, 0x08FFFFFF, 0);
+                    Glass.Panel panel = V.ensurePanel(row, settingPillRadius(), 0x1F0F131B, 0x08FFFFFF, 0);
                     if (panel != null) panel.setLit(true);
                     else row.setBackground(U.round(V.accentTint(), 14));
                 }

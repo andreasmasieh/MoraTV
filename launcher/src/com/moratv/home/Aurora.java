@@ -9,8 +9,8 @@ import android.graphics.Shader;
 import android.view.View;
 
 /**
- * A slow, living backdrop in the spirit of Gen TV OS's liquid wall: soft colour fields drift
- * behind the glass so the panels have something to bend and tint. Used by the liquid glass theme.
+ * A slow, living backdrop: soft colour fields drift behind the glass so the frosted panels
+ * have something to blur and tint.
  */
 final class Aurora extends View {
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -18,8 +18,8 @@ final class Aurora extends View {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (!isAttachedToWindow()) return;
-            invalidate();
-            postDelayed(this, 50);
+            if (!V.isFrosted()) invalidate();
+            postDelayed(this, 160);
         }
     };
 
@@ -41,7 +41,7 @@ final class Aurora extends View {
     }
 
     @Override protected void onDraw(Canvas c) {
-        float t = (System.currentTimeMillis() - born) / 1000f;
+        float t = V.isFrosted() ? 0f : (System.currentTimeMillis() - born) / 1000f;
         paint(c, getWidth(), getHeight(), t, V.BG, V.accent());
     }
 

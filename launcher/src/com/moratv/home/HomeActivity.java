@@ -110,6 +110,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private LinearLayout cwBlock, svcBlock, appsBlock, colLayout, cwRow, svcRow, appsRow, rowContent, updatePill;
     private boolean updateChecking;
     private final java.util.Map<String, LinearLayout> addonBlocks = new java.util.LinkedHashMap<String, LinearLayout>();
+    private final java.util.Map<String, List<ContinueWatchlist.Item>> addonItems = new java.util.LinkedHashMap<String, List<ContinueWatchlist.Item>>();
+    private boolean manifestInstalled;
     private ScrollView rowScroll;
     private FrameLayout rowViewport;
     private TextView svcExtra, appsExtra;
@@ -442,7 +444,6 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         lastInput = System.currentTimeMillis();
-        Liquid.towards(e);
         if (getStartedDialog != null && e.getAction() == KeyEvent.ACTION_DOWN
                 && (e.getKeyCode() == KeyEvent.KEYCODE_BACK || e.getKeyCode() == KeyEvent.KEYCODE_ESCAPE)) {
             dismissGetStarted(false);
@@ -505,6 +506,14 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
     @Override public void onSharedPreferenceChanged(SharedPreferences p, String key) {
         if (key == null || key.startsWith("last_") || key.startsWith("count_") || key.equals("svc")) return;
+        if (V.P_UI_THEME.equals(key)) {
+            // Switching Classic / Frosted Glass only changes panel backgrounds; keep all rows,
+            // scroll positions and already loaded addon posters intact.
+            V.loadTheme(this);
+            if (started) Glass.begin(this, this, artMode() ? wall : player);
+            V.restyle(root);
+            return;
+        }
         if (U.P_MODE.equals(key) || "edge".equals(key) || "theme".equals(key) || "art_colours".equals(key)
                 || "accent_on".equals(key) || V.P_UI_THEME.equals(key)) {
             V.loadTheme(this);
@@ -675,15 +684,18 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         buildServices();
         buildApps();
         buildAddonBlocks();
-        U.IO.execute(() -> {
-            try {
-                Addons.installFromManifestUrl(getApplicationContext(), "https://tmdb-discover-plus.elfhosted.com/BFF2Lm3k4m/manifest.json");
-                U.MAIN.post(() -> {
-                    buildAddonBlocks();
-                    arrangeRows();
-                });
-            } catch (Throwable ignored) {}
-        });
+        if (!manifestInstalled) {
+            manifestInstalled = true;
+            U.IO.execute(() -> {
+                try {
+                    Addons.installFromManifestUrl(getApplicationContext(), "https://tmdb-discover-plus.elfhosted.com/BFF2Lm3k4m/manifest.json");
+                    U.MAIN.post(() -> {
+                        buildAddonBlocks();
+                        arrangeRows();
+                    });
+                } catch (Throwable ignored) {}
+            });
+        }
         arrangeRows();
         showGreeting();
         updateClock();
@@ -1138,14 +1150,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         panel.animate().cancel();
         panel.setTranslationY(-V.dpf(12));
         panel.setVisibility(View.VISIBLE);
-        if (V.isLiquid()) {
-            panel.setScaleX(0.94f);
-            panel.setScaleY(0.94f);
-            panel.animate().alpha(1f).translationY(0).scaleX(1f).scaleY(1f).setDuration(300)
-                    .setInterpolator(new android.view.animation.OvershootInterpolator(0.9f)).withLayer().start();
-        } else {
-            panel.animate().alpha(1f).translationY(0).setDuration(200).withLayer().start();
-        }
+        panel.animate().alpha(1f).translationY(0).setDuration(200).withLayer().start();
         panel.post(() -> {
             View first = panel.findFocus();
             if (first == null && panel.getChildCount() > 1) {
@@ -1329,11 +1334,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 Glass.Panel gp = V.ensurePanel(tile, 16, 0x1F0F131B, U.alpha(V.TEXT, 0.08f), U.alpha(V.TEXT, 0.14f));
                 if (gp != null) gp.setLit(has);
             }
-            if (V.isLiquid()) Liquid.focus(tile, has, 1.035f);
-            else {
-                if (!V.isGlass()) tile.setBackground(V.shape(has ? V.accentTint() : U.alpha(V.TEXT, 0.08f), 16, has ? 0 : U.alpha(V.TEXT, 0.14f)));
-                tile.animate().scaleX(has ? 1.03f : 1f).scaleY(has ? 1.03f : 1f).setDuration(120).start();
-            }
+            if (!V.isGlass()) tile.setBackground(V.shape(has ? V.accentTint() : U.alpha(V.TEXT, 0.08f), 16, has ? 0 : U.alpha(V.TEXT, 0.14f)));
+            tile.animate().scaleX(has ? 1.03f : 1f).scaleY(has ? 1.03f : 1f).setDuration(120).start();
             titleText.setTextColor(V.TEXT);
             if (textCol.getChildCount() > 1) {
                 ((TextView) textCol.getChildAt(1)).setTextColor(U.alpha(V.TEXT, 0.65f));
@@ -1759,6 +1761,12 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private void loadAddonCatalog(final Addons.Addon addon, final Addons.Catalog cat, final LinearLayout row) {
         row.removeAllViews();
         final String label = addon.name;
+        final String cacheKey = cat.rowKey(addon.id);
+        List<ContinueWatchlist.Item> cached = addonItems.get(cacheKey);
+        if (cached != null) {
+            addAddonTiles(row, cached, label);
+            return;
+        }
         U.IO.execute(() -> {
             final List<ContinueWatchlist.Item> all = Addons.fetchCatalogItems(addon, cat);
             final List<ContinueWatchlist.Item> items = new ArrayList<ContinueWatchlist.Item>();
@@ -1766,22 +1774,28 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 if (it != null) items.add(it);
                 if (items.size() >= 20) break;
             }
+            addonItems.put(cacheKey, items);
             U.MAIN.post(() -> {
-                row.removeAllViews();
-                if (items.isEmpty()) {
-                    row.setMinimumHeight(0);
-                    TextView empty = V.dim(V.text(HomeActivity.this, "No items in this category", 11, 400, V.TEXT), 0.7f);
-                    row.addView(empty);
-                    updateRowScrollHeight();
-                    return;
-                }
-                row.setMinimumHeight(V.dp(134));
-                for (final ContinueWatchlist.Item it : items) {
-                    row.addView(addonTile(it, label), lp(V.dp(80), V.dp(120), 0, 0, 8, 0));
-                }
-                updateRowScrollHeight();
+                if (row.getParent() == null) return; // stale row from an earlier build
+                addAddonTiles(row, items, label);
             });
         });
+    }
+
+    private void addAddonTiles(LinearLayout row, List<ContinueWatchlist.Item> items, String label) {
+        row.removeAllViews();
+        if (items.isEmpty()) {
+            row.setMinimumHeight(0);
+            TextView empty = V.dim(V.text(HomeActivity.this, "No items in this category", 11, 400, V.TEXT), 0.7f);
+            row.addView(empty);
+            updateRowScrollHeight();
+            return;
+        }
+        row.setMinimumHeight(V.dp(134));
+        for (final ContinueWatchlist.Item it : items) {
+            row.addView(addonTile(it, label), lp(V.dp(80), V.dp(120), 0, 0, 8, 0));
+        }
+        updateRowScrollHeight();
     }
 
     private View addonTile(final ContinueWatchlist.Item it, final String label) {
@@ -1801,7 +1815,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.addView(name, U.flp(U.MATCH, U.WRAP, Gravity.BOTTOM, 7, 0, 7, 10));
-        tileFocus(t, () -> {
+        tileFocus(t, 6, () -> {
             showItem(it, label);
             scheduleTrailer(it);
         }, this::cancelTrailer);
@@ -1894,7 +1908,9 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             ws.setLoadWithOverviewMode(true);
             ws.setUseWideViewPort(true);
             ws.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
-            ws.setUserAgentString("Mozilla/5.0 (Linux; Android 12; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+            // A "TV" user agent makes YouTube render its 10-foot overlay (play / back / forward
+            // buttons). Desktop Chrome serves the clean, chromeless embed instead.
+            ws.setUserAgentString("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
             trailerView.addJavascriptInterface(new TrailerBridge(), "MoraTrailer");
             trailerView.setWebChromeClient(new WebChromeClient() {
                 @Override public boolean onConsoleMessage(android.webkit.ConsoleMessage cm) {
@@ -1908,6 +1924,9 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                     android.util.Log.d("MoraTVTrailer", "page finished: " + url);
                 }
             });
+            // Slightly oversize the WebView so any residual YouTube top/bottom chrome stays cropped out.
+            trailerView.setScaleX(1.18f);
+            trailerView.setScaleY(1.18f);
             trailerHost.addView(trailerView, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
         } else {
             trailerView.setVisibility(View.VISIBLE);
@@ -1928,11 +1947,14 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 + "var T=" + token + ",p;"
                 + "function onYouTubeIframeAPIReady(){"
                 + "p=new YT.Player('player',{host:'https://www.youtube-nocookie.com',videoId:'" + safeKey + "',"
-                + "playerVars:{autoplay:1,mute:1,controls:0,showinfo:0,modestbranding:1,rel:0,playsinline:1,iv_load_policy:3,"
-                + "disablekb:1,fs:0,loop:1,playlist:'" + safeKey + "',enablejsapi:1,origin:'https://moratv.app'},"
+                + "playerVars:{autoplay:1,mute:1,controls:0,autohide:1,showinfo:0,modestbranding:1,rel:0,playsinline:1,"
+                + "iv_load_policy:3,cc_load_policy:0,color:white,disablekb:1,fs:0,enablejsapi:1,origin:'https://moratv.app'},"
                 + "events:{"
                 + "onReady:function(e){try{e.target.mute();e.target.playVideo();}catch(x){}},"
-                + "onStateChange:function(e){if(e.data===1){try{MoraTrailer.onPlaying(T);}catch(x){}}},"
+                + "onStateChange:function(e){"
+                + "if(e.data===1){try{MoraTrailer.onPlaying(T);}catch(x){}}"
+                + "else if(e.data===0){try{e.target.seekTo(0);e.target.playVideo();}catch(x){}}"
+                + "},"
                 + "onError:function(e){try{MoraTrailer.onError(T,e.data||0);}catch(x){}}"
                 + "}});"
                 + "}"
@@ -2044,7 +2066,30 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         LinearLayout.LayoutParams lp0 = (LinearLayout.LayoutParams) rowScroll.getLayoutParams();
         if (lp0 != null && lp0.height != fallback) { lp0.height = fallback; rowScroll.setLayoutParams(lp0); }
 
-        rowContent.post(() -> {
+        rowContent.removeCallbacks(rowHeightTick);
+        rowContent.postDelayed(rowHeightTick, 60);
+    }
+
+    private final Runnable rowHeightTick = new Runnable() {
+        @Override public void run() {
+            if (rowScroll == null || rowContent == null) return;
+            int shown = 0;
+            boolean firstTwoHasAddon = false;
+            boolean hasAddon = false;
+            for (int i = 0; i < rowContent.getChildCount(); i++) {
+                View child = rowContent.getChildAt(i);
+                if (!(child instanceof LinearLayout) || child.getVisibility() == View.GONE) continue;
+                boolean addon = isAddonBlock(child);
+                if (addon) hasAddon = true;
+                if (shown < 2 && addon) firstTwoHasAddon = true;
+                shown++;
+            }
+            if (shown == 0) return;
+            final int maxRows = firstTwoHasAddon ? 1 : Math.min(shown, 2);
+            final boolean anyAddon = hasAddon;
+            final int topPad = rowContent.getPaddingTop();
+            final int bottomPad = rowContent.getPaddingBottom();
+            final int fallback = anyAddon ? topPad + V.dp(152) : V.dp(96 * maxRows + 8);
             int h = topPad;
             int count = 0;
             int maxAddonH = 0;
@@ -2076,8 +2121,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             if (h <= topPad) h = fallback;
             LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) rowScroll.getLayoutParams();
             if (lp != null && lp.height != h) { lp.height = h; rowScroll.setLayoutParams(lp); }
-        });
-    }
+        }
+    };
 
     private void addToRow(LinearLayout r, View v) {
         float sp = (Float) r.getTag();
@@ -2087,7 +2132,6 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 : new LinearLayout.LayoutParams(U.WRAP, U.WRAP);
         p.rightMargin = V.dp(sp);
         r.addView(v, p);
-        if (V.isLiquid()) Liquid.emerge(v, r.getChildCount() - 1);
     }
 
     private void fillRows() {
@@ -2484,13 +2528,15 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         addToRow(appsRow, all);
     }
 
-    private void tileFocus(final FrameLayout t) { tileFocus(t, null, null); }
+    private void tileFocus(final FrameLayout t) { tileFocus(t, 12, null, null); }
 
-    private void tileFocus(final FrameLayout t, final Runnable onFocus) { tileFocus(t, onFocus, null); }
+    private void tileFocus(final FrameLayout t, final Runnable onFocus) { tileFocus(t, 12, onFocus, null); }
 
-    private void tileFocus(final FrameLayout t, final Runnable onFocus, final Runnable onBlur) {
+    /** Ring sits 1 dp inside the tile, so its corner radius is one dp smaller than the tile's. */
+    private void tileFocus(final FrameLayout t, final float radiusDp,
+                           final Runnable onFocus, final Runnable onBlur) {
         final View ring = new View(this);
-        GradientDrawable rg = V.shape(0, 11, 0);
+        GradientDrawable rg = V.shape(0, Math.max(0f, radiusDp - 1f), 0);
         rg.setStroke(V.dp(2), V.accent());
         ring.setBackground(new android.graphics.drawable.InsetDrawable(rg, V.dp(1)));
         ring.setAlpha(0f);
@@ -2507,11 +2553,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             Glass.Panel gp = V.panelOf(t);
             if (gp != null) gp.setLit(has);
         }
-        if (V.isLiquid()) Liquid.focus(t, has, 1.08f);
-        else {
-            t.animate().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f)
-                    .setDuration(170).setInterpolator(new DecelerateInterpolator()).start();
-        }
+        t.animate().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f)
+                .setDuration(170).setInterpolator(new DecelerateInterpolator()).start();
         ring.animate().alpha(has ? 1f : 0f).setDuration(150).start();
     }
 
@@ -3006,7 +3049,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
      * the fixed Continue Watching row above, whatever the ancestors' clipping settings are.
      */
     static final class RowScroller extends ScrollView {
-        RowScroller(Context c) { super(c); setSmoothScrollingEnabled(true); }
+        // Instant snapping avoids two focus-driven smooth scrolls fighting each other and stuttering.
+        RowScroller(Context c) { super(c); setSmoothScrollingEnabled(false); }
         @Override protected void dispatchDraw(Canvas canvas) {
             // At dispatchDraw the canvas origin sits at the scrolled content's top-left,
             // so the viewport in these coordinates is offset by the scroll position.

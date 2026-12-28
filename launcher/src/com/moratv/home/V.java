@@ -25,8 +25,7 @@ import java.util.Map;
  * artwork-led accent, Manrope type, glass pills that fill with the accent when focused.
  * Sizes are in Veil's dp: the UI is drawn for 1920x1080 at 2 px per dp.
  *
- * Three looks are available: Classic, Liquid Glass with refraction and springy focus motion, and
- * Frosted Glass with softly blurred, translucent panels.
+ * Two looks are available: Classic, and Frosted Glass with strongly blurred, translucent panels.
  */
 final class V {
     private V() {}
@@ -42,6 +41,7 @@ final class V {
     static final int R_DIM = 0x7f0f0101;
     static final int R_GLASS = 0x7f0f0102;
     static final int R_ORIG = 0x7f0f0103;
+    static final int R_STYLE = 0x7f0f0104;
 
     /** Accents: id, name, background, accent. "haze" is the first-install house accent. */
     static final String[][] ACCENTS = {
@@ -59,7 +59,6 @@ final class V {
     /** Overall UI looks: id, name. Classic is the default and preserves the previous look. */
     static final String[][] UI_THEMES = {
             {"classic", "Classic"},
-            {"liquid_glass", "Liquid Glass"},
             {"frosted_glass", "Frosted Glass"},
     };
 
@@ -68,19 +67,15 @@ final class V {
 
     static final String P_UI_THEME = "ui_theme";
     static final String UI_CLASSIC = "classic";
-    static final String UI_LIQUID = "liquid_glass";
     static final String UI_FROSTED = "frosted_glass";
 
     private static String uiTheme = UI_CLASSIC;
-    private static boolean liquid;
     private static boolean frosted;
 
-    static boolean isLiquid() { return liquid; }
     static boolean isFrosted() { return frosted; }
-    static boolean isGlass() { return liquid || frosted; }
+    static boolean isGlass() { return frosted; }
     static String uiThemeId(Context c) {
         String id = U.prefs(c).getString(P_UI_THEME, UI_CLASSIC);
-        if (UI_LIQUID.equals(id)) return UI_LIQUID;
         return UI_FROSTED.equals(id) ? UI_FROSTED : UI_CLASSIC;
     }
 
@@ -108,7 +103,6 @@ final class V {
 
     static void loadTheme(Context c) {
         uiTheme = uiThemeId(c);
-        liquid = UI_LIQUID.equals(uiTheme);
         frosted = UI_FROSTED.equals(uiTheme);
         accentOn = U.prefs(c).getBoolean("accent_on", true);
         String id = U.prefs(c).getString("theme", "haze");
@@ -127,7 +121,7 @@ final class V {
             int base = U.mix(0xFFD6DEE4, accentOn ? themeAccent : 0xFFFFFFFF, 0.08f);
             return U.alpha(base, 0.20f);
         }
-        int base = U.alpha(U.mix(0xFF0D0F15, accentOn ? themeAccent : BG, 0.34f), 0.42f);
+        int base = U.alpha(U.mix(0xFF0D0F15, accentOn ? themeAccent : BG, 0.34f), 0.26f);
         return base;
     }
 
@@ -142,7 +136,7 @@ final class V {
     static int dp(float v) { return Math.round(v * scale); }
     static float dpf(float v) { return v * scale; }
 
-    // ------------------------------------------------------------------ liquid glass surfaces
+    // ------------------------------------------------------------------ glass surfaces
 
     static Glass.Panel panelOf(View v) {
         if (v == null) return null;
@@ -154,6 +148,7 @@ final class V {
 
     /** Uses a glass panel in either glass theme, otherwise the classic shape. */
     static Glass.Panel ensurePanel(View v, float radiusDp, int tint, int fallbackFill, int fallbackStroke) {
+        v.setTag(R_STYLE, new Object[] {radiusDp, tint, fallbackFill, fallbackStroke});
         if (!isGlass()) {
             v.setBackground(shape(fallbackFill, radiusDp, fallbackStroke));
             v.setTag(R_GLASS, null);
@@ -161,14 +156,27 @@ final class V {
         }
         Glass.Panel p = panelOf(v);
         if (p == null) {
-            p = new Glass.Panel(v, radiusDp, glassTint(), fallbackFill, frosted);
+            p = new Glass.Panel(v, radiusDp, glassTint(), fallbackFill);
             v.setBackground(p);
             v.setTag(R_GLASS, p);
         } else {
             p.setGlassTint(glassTint());
-            p.setFrosted(frosted);
         }
         return p;
+    }
+
+    /** Switches every styled view between Classic and Frosted Glass without rebuilding its rows. */
+    static void restyle(View v) {
+        if (v == null) return;
+        Object tag = v.getTag(R_STYLE);
+        if (tag instanceof Object[]) {
+            Object[] s = (Object[]) tag;
+            ensurePanel(v, (Float) s[0], (Integer) s[1], (Integer) s[2], (Integer) s[3]);
+        }
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) restyle(g.getChildAt(i));
+        }
     }
 
     // ------------------------------------------------------------------ Manrope
@@ -247,6 +255,7 @@ final class V {
         if (isGlass()) {
             ensurePanel(p, r, 0x2A10131C, GLASS, LINE);
         } else {
+            p.setTag(R_STYLE, new Object[] {r, 0x2A10131C, GLASS, LINE});
             p.setBackground(shape(GLASS, r, LINE));
         }
         p.setOnFocusChangeListener((v, has) -> stylePill(p, has, r, null));
@@ -258,8 +267,7 @@ final class V {
             Glass.Panel gp = ensurePanel(p, radiusDp, 0x2A10131C, GLASS, LINE);
             if (gp != null) gp.setLit(focused);
             tint(p, TEXT);
-            if (liquid) Liquid.focus(p, focused, 1.035f);
-            else p.animate().scaleX(focused ? 1.03f : 1f).scaleY(focused ? 1.03f : 1f)
+            p.animate().scaleX(focused ? 1.03f : 1f).scaleY(focused ? 1.03f : 1f)
                     .setDuration(160).setInterpolator(new DecelerateInterpolator()).start();
         } else {
             p.setBackground(focused ? shape(accentTint(), radiusDp, 0) : shape(GLASS, radiusDp, LINE));
@@ -365,6 +373,7 @@ final class V {
         if (isGlass()) {
             ensurePanel(b, 15, 0x300F131A, GLASS_STRONG, 0);
         } else {
+            b.setTag(R_STYLE, new Object[] {15f, 0x300F131A, GLASS_STRONG, 0});
             b.setBackground(shape(GLASS_STRONG, 15, 0));
         }
         b.addView(icon, U.flp(dp(13), dp(13), Gravity.CENTER));
@@ -374,8 +383,7 @@ final class V {
                 Glass.Panel gp = ensurePanel(b, 15, 0x300F131A, GLASS_STRONG, 0);
                 if (gp != null) gp.setLit(has);
                 icon.setColor(TEXT);
-                if (liquid) Liquid.focus(b, has, 1.1f);
-                else b.animate().scaleX(has ? 1.1f : 1f).scaleY(has ? 1.1f : 1f).setDuration(150).start();
+                b.animate().scaleX(has ? 1.1f : 1f).scaleY(has ? 1.1f : 1f).setDuration(150).start();
             } else {
                 b.setBackground(shape(has ? accentTint() : GLASS_STRONG, 15, 0));
                 icon.setColor(TEXT);

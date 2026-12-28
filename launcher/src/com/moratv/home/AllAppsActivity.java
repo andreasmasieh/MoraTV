@@ -71,11 +71,6 @@ public class AllAppsActivity extends Activity {
         super.onDestroy();
     }
 
-    @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) {
-        Liquid.towards(e);
-        return super.dispatchKeyEvent(e);
-    }
-
     private void build(List<Apps.App> apps) {
         list.removeAllViews();
         list.addView(V.text(this, "All apps", 24, 800, V.TEXT));
@@ -104,7 +99,6 @@ public class AllAppsActivity extends Activity {
                 LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(w, ht);
                 tp.rightMargin = i % per == per - 1 ? 0 : gap;
                 row.addView(t, tp);
-                if (V.isLiquid()) Liquid.emerge(t, i);
                 if (first == null) first = t;
             }
         }
@@ -145,12 +139,8 @@ public class AllAppsActivity extends Activity {
                 Glass.Panel gp = V.panelOf(v);
                 if (gp != null) gp.setLit(has);
             }
-            if (V.isLiquid()) {
-                Liquid.focus(v, has, 1.06f);
-            } else {
-                v.animate().scaleX(has ? 1.06f : 1f).scaleY(has ? 1.06f : 1f).translationZ(has ? V.dpf(12) : 0)
-                        .setDuration(160).setInterpolator(new DecelerateInterpolator()).start();
-            }
+            v.animate().scaleX(has ? 1.06f : 1f).scaleY(has ? 1.06f : 1f).translationZ(has ? V.dpf(12) : 0)
+                    .setDuration(160).setInterpolator(new DecelerateInterpolator()).start();
             ring.animate().alpha(has ? 1f : 0f).setDuration(140).start();
         });
         t.setOnClickListener(v -> Apps.launch(this, a));

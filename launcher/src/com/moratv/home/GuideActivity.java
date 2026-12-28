@@ -196,16 +196,10 @@ public class GuideActivity extends Activity {
         super.onDestroy();
     }
 
-    @Override public boolean dispatchKeyEvent(KeyEvent e) {
-        Liquid.towards(e);
-        return super.dispatchKeyEvent(e);
-    }
-
     private void focusRowBg(View v, boolean has) {
         if (V.isGlass()) {
             Glass.Panel gp = V.ensurePanel(v, 10, 0x2410141C, 0, 0);
             if (gp != null) gp.setLit(has);
-            if (V.isLiquid()) Liquid.focus(v, has, 1.02f);
         } else {
             v.setBackground(has ? V.shape(V.accentTint(), 10, 0) : null);
         }
@@ -577,7 +571,6 @@ public class GuideActivity extends Activity {
             if (V.isGlass()) {
                 Glass.Panel gp = V.ensurePanel(t, 18, 0x2A10131C, 0x1FFFFFFF, 0);
                 if (gp != null) gp.setLit(has);
-                if (V.isLiquid()) Liquid.focus(t, has, 1.035f);
             } else {
                 t.setBackground(V.shape(has ? V.accentTint() : 0x1FFFFFFF, 18, 0));
             }

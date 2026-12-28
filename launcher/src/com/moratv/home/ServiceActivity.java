@@ -54,11 +54,6 @@ public class ServiceActivity extends Activity {
         super.onDestroy();
     }
 
-    @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) {
-        Liquid.towards(e);
-        return super.dispatchKeyEvent(e);
-    }
-
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         U.init(this);
@@ -229,7 +224,6 @@ public class ServiceActivity extends Activity {
             LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(pw, ph);
             cp.rightMargin = k == idx.size() - 1 ? 0 : V.dp(10);
             row.addView(card, cp);
-            if (V.isLiquid()) Liquid.emerge(card, k);
             if (first == null) first = card;
         }
         return first;
@@ -259,8 +253,7 @@ public class ServiceActivity extends Activity {
         card.addView(ring, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
         card.setContentDescription(it.title);
         card.setOnFocusChangeListener((v, has) -> {
-            if (V.isLiquid()) Liquid.focus(v, has, 1.06f);
-            else v.animate().scaleX(has ? 1.06f : 1f).scaleY(has ? 1.06f : 1f).setDuration(160)
+            v.animate().scaleX(has ? 1.06f : 1f).scaleY(has ? 1.06f : 1f).setDuration(160)
                     .setInterpolator(new DecelerateInterpolator()).start();
             ring.setAlpha(has ? 1f : 0f);
             if (has) onFocus.run();

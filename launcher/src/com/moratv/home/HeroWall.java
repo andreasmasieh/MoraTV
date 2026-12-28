@@ -83,6 +83,14 @@ final class HeroWall extends FrameLayout implements Glass.Source {
     private final Runnable driftTick = new Runnable() {
         @Override public void run() {
             if (paused || driftView == null) return;
+            if (V.isFrosted()) {
+                // A moving wallpaper sampled into a low-res blur makes the frosted panels shimmer.
+                driftView.setScaleX(1f);
+                driftView.setScaleY(1f);
+                driftView.setTranslationX(0f);
+                driftView.setTranslationY(0f);
+                return;
+            }
             long cycle = Math.max(4000, driftMs * 2);
             float t = ((System.currentTimeMillis() - driftStart) % cycle) / (float) cycle;
             float d = t < 0.5f ? t * 2f : 2f - t * 2f;            // 0 -> 1 -> 0
