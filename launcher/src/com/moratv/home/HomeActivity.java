@@ -223,20 +223,20 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         later.setFocusable(true);
         later.setClickable(true);
         later.setOnFocusChangeListener((v, has) -> {
-            later.setBackground(V.shape(has ? V.accentTint() : U.alpha(V.TEXT, 0.07f), 12, 0));
-            later.setTextColor(U.alpha(V.TEXT, 0.65f));
+            later.setBackground(V.shape(has ? V.accent() : U.alpha(V.TEXT, 0.07f), 12, 0));
+            later.setTextColor(has ? V.INK : U.alpha(V.TEXT, 0.65f));
         });
         later.setOnClickListener(v -> dismissGetStarted(false));
         actions.addView(later);
 
-        TextView done = V.text(this, "Done", 14, 700, V.TEXT);
+        TextView done = V.text(this, "Done", 14, 700, V.INK);
         done.setPadding(V.dp(22), V.dp(10), V.dp(22), V.dp(10));
         done.setBackground(V.shape(U.alpha(V.TEXT, 0.07f), 12, 0));
         done.setFocusable(true);
         done.setClickable(true);
         done.setOnFocusChangeListener((v, has) -> {
-            done.setBackground(V.shape(has ? V.accentTint() : U.alpha(V.TEXT, 0.07f), 12, 0));
-            done.setTextColor(U.alpha(V.TEXT, 0.65f));
+            done.setBackground(V.shape(has ? V.accent() : U.alpha(V.TEXT, 0.07f), 12, 0));
+            done.setTextColor(has ? V.INK : U.alpha(V.TEXT, 0.65f));
         });
         done.setOnClickListener(v -> dismissGetStarted(true));
         actions.addView(done, lp(U.WRAP, U.WRAP, 12, 0, 0, 0));
@@ -264,15 +264,15 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         TextView b = V.text(this, body, 12, 400, U.alpha(V.TEXT, 0.72f));
         b.setLineSpacing(V.dpf(2), 1f);
         box.addView(b, lp(U.WRAP, U.WRAP, 0, 6, 0, 10));
-        TextView btn = V.text(this, button, 13, 700, V.TEXT);
+        TextView btn = V.text(this, button, 13, 700, V.INK);
         btn.setPadding(V.dp(16), V.dp(9), V.dp(16), V.dp(9));
         btn.setBackground(V.shape(completed ? U.alpha(V.TEXT, 0.07f) : U.alpha(V.accent(), 0.48f), 10, 0));
-        btn.setTextColor(completed ? U.alpha(V.TEXT, 0.55f) : V.TEXT);
+        btn.setTextColor(completed ? U.alpha(V.TEXT, 0.55f) : V.INK);
         btn.setFocusable(!completed);
         btn.setClickable(!completed);
         if (!completed) {
             btn.setOnFocusChangeListener((v, has) -> btn.setBackground(
-                    V.shape(has ? V.accentTint() : U.alpha(V.accent(), 0.48f), 10, 0)));
+                    V.shape(has ? V.accent() : U.alpha(V.accent(), 0.48f), 10, 0)));
             btn.setOnClickListener(v -> action.run());
         }
         if ("Set default launcher".equals(button)) getStartedLauncherButton = btn;
@@ -369,7 +369,6 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         lastInput = System.currentTimeMillis();
         registerReceivers();
         if (effect != null) effect.resume();
-        Glass.begin(this, this, artMode() ? wall : player);
         updateClock();
         updateNetwork();
         updatePrivacy();
@@ -397,7 +396,6 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         if (player != null) player.stop();
         if (wall != null) wall.pause();
         if (effect != null) effect.pause();
-        Glass.pause(this);
         stopGif();
         cancelTrailer();
         U.MAIN.removeCallbacks(idleTick);
@@ -419,7 +417,6 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
     @Override protected void onDestroy() {
         super.onDestroy();
-        Glass.end(this);
         cancelTrailer();
         destroyTrailerView();
         prefs.unregisterOnSharedPreferenceChangeListener(this);
@@ -442,7 +439,6 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         lastInput = System.currentTimeMillis();
-        Liquid.towards(e);
         if (getStartedDialog != null && e.getAction() == KeyEvent.ACTION_DOWN
                 && (e.getKeyCode() == KeyEvent.KEYCODE_BACK || e.getKeyCode() == KeyEvent.KEYCODE_ESCAPE)) {
             dismissGetStarted(false);
@@ -505,8 +501,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
     @Override public void onSharedPreferenceChanged(SharedPreferences p, String key) {
         if (key == null || key.startsWith("last_") || key.startsWith("count_") || key.equals("svc")) return;
-        if (U.P_MODE.equals(key) || "edge".equals(key) || "theme".equals(key) || "art_colours".equals(key)
-                || "accent_on".equals(key) || V.P_UI_THEME.equals(key)) {
+        if (U.P_MODE.equals(key) || "edge".equals(key) || "theme".equals(key) || "art_colours".equals(key)) {
             V.loadTheme(this);
             if (player != null) player.stop();
             build();
@@ -604,7 +599,6 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 @Override public void onProgress(float f) {}
             });
         }
-        if (started) Glass.begin(this, this, artMode() ? wall : player);
         cancelTrailer();
         destroyTrailerView();
         trailerHost = new FrameLayout(this);
@@ -1126,7 +1120,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             ui.addView(panel, lp);
             panel.setAlpha(0f);
         }
-        V.ensurePanel(panel, 22, 0x330F1219, U.alpha(U.mix(V.BG, V.TEXT, 0.10f), 0.96f), U.alpha(V.TEXT, 0.18f));
+        panel.setBackground(V.shape(U.alpha(U.mix(V.BG, V.TEXT, 0.10f), 0.96f), 22, U.alpha(V.TEXT, 0.18f)));
         scrim.setVisibility(View.VISIBLE);
         scrim.setClickable(true);
         scrim.bringToFront();
@@ -1138,14 +1132,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         panel.animate().cancel();
         panel.setTranslationY(-V.dpf(12));
         panel.setVisibility(View.VISIBLE);
-        if (V.isLiquid()) {
-            panel.setScaleX(0.94f);
-            panel.setScaleY(0.94f);
-            panel.animate().alpha(1f).translationY(0).scaleX(1f).scaleY(1f).setDuration(300)
-                    .setInterpolator(new android.view.animation.OvershootInterpolator(0.9f)).withLayer().start();
-        } else {
-            panel.animate().alpha(1f).translationY(0).setDuration(200).withLayer().start();
-        }
+        panel.animate().alpha(1f).translationY(0).setDuration(200).withLayer().start();
         panel.post(() -> {
             View first = panel.findFocus();
             if (first == null && panel.getChildCount() > 1) {
@@ -1209,10 +1196,10 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
         allSettingsBtn.setOnFocusChangeListener((v, has) -> {
             allSettingsBtn.animate().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f).setDuration(120).start();
-            gearBg.setColor(has ? V.accentTint() : U.alpha(V.TEXT, 0.12f));
+            gearBg.setColor(has ? V.accent() : U.alpha(V.TEXT, 0.12f));
             gearBg.setStroke(0, 0);
-            headerGear.setColor(V.TEXT);
-            allSettingsLabel.setTextColor(U.alpha(V.TEXT, 0.85f));
+            headerGear.setColor(has ? 0xFF000000 : V.TEXT);
+            allSettingsLabel.setTextColor(has ? V.accent() : U.alpha(V.TEXT, 0.85f));
         });
         allSettingsBtn.setOnClickListener(v -> {
             hidePanel();
@@ -1244,10 +1231,10 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
         accountBtn.setOnFocusChangeListener((v, has) -> {
             accountBtn.animate().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f).setDuration(120).start();
-            accountBg.setColor(has ? V.accentTint() : U.alpha(V.TEXT, 0.12f));
+            accountBg.setColor(has ? V.accent() : U.alpha(V.TEXT, 0.12f));
             accountBg.setStroke(0, 0);
-            accountIcon.setColor(V.TEXT);
-            accountLabel.setTextColor(U.alpha(V.TEXT, 0.85f));
+            accountIcon.setColor(has ? 0xFF000000 : V.TEXT);
+            accountLabel.setTextColor(has ? V.accent() : U.alpha(V.TEXT, 0.85f));
         });
         accountBtn.setOnClickListener(v -> {
             hidePanel();
@@ -1300,8 +1287,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         tile.setFocusable(true);
         tile.setClickable(true);
         tile.setPadding(V.dp(14), V.dp(12), V.dp(14), V.dp(12));
-        if (V.isGlass()) V.ensurePanel(tile, 16, 0x1F0F131B, U.alpha(V.TEXT, 0.08f), U.alpha(V.TEXT, 0.14f));
-        else tile.setBackground(V.shape(U.alpha(V.TEXT, 0.08f), 16, U.alpha(V.TEXT, 0.14f)));
+        tile.setBackground(V.shape(U.alpha(V.TEXT, 0.08f), 16, U.alpha(V.TEXT, 0.14f)));
         tile.setGravity(Gravity.CENTER_VERTICAL);
         tile.setMinimumHeight(V.dp(62));
 
@@ -1325,20 +1311,13 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         tile.addView(textCol, textLp);
 
         tile.setOnFocusChangeListener((v, has) -> {
-            if (V.isGlass()) {
-                Glass.Panel gp = V.ensurePanel(tile, 16, 0x1F0F131B, U.alpha(V.TEXT, 0.08f), U.alpha(V.TEXT, 0.14f));
-                if (gp != null) gp.setLit(has);
-            }
-            if (V.isLiquid()) Liquid.focus(tile, has, 1.035f);
-            else {
-                if (!V.isGlass()) tile.setBackground(V.shape(has ? V.accentTint() : U.alpha(V.TEXT, 0.08f), 16, has ? 0 : U.alpha(V.TEXT, 0.14f)));
-                tile.animate().scaleX(has ? 1.03f : 1f).scaleY(has ? 1.03f : 1f).setDuration(120).start();
-            }
-            titleText.setTextColor(V.TEXT);
+            tile.setBackground(V.shape(has ? V.accent() : U.alpha(V.TEXT, 0.08f), 16, has ? 0 : U.alpha(V.TEXT, 0.14f)));
+            titleText.setTextColor(has ? 0xFF000000 : V.TEXT);
             if (textCol.getChildCount() > 1) {
-                ((TextView) textCol.getChildAt(1)).setTextColor(U.alpha(V.TEXT, 0.65f));
+                ((TextView) textCol.getChildAt(1)).setTextColor(has ? 0x99000000 : U.alpha(V.TEXT, 0.65f));
             }
-            ic.setColor(V.TEXT);
+            ic.setColor(has ? 0xFF000000 : V.TEXT);
+            tile.animate().scaleX(has ? 1.03f : 1f).scaleY(has ? 1.03f : 1f).setDuration(120).start();
         });
         tile.setOnClickListener(v -> {
             hidePanel();
@@ -1387,7 +1366,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         if (memPanel == null) {
             memPanel = U.col(this);
             memPanel.setPadding(V.dp(16), V.dp(16), V.dp(16), V.dp(16));
-            V.ensurePanel(memPanel, 20, 0x3311151D, U.alpha(U.mix(V.BG, 0xFFFFFFFF, 0.16f), 0.98f), 0x40FFFFFF);
+            memPanel.setBackground(V.shape(U.alpha(U.mix(V.BG, 0xFFFFFFFF, 0.16f), 0.98f), 20, 0x40FFFFFF));
             FrameLayout.LayoutParams lp = U.flp(V.dp(330), U.WRAP, Gravity.TOP | Gravity.END);
             lp.topMargin = V.dp(26 + (EDGE - 48) / 2 + 34 + 8);
             lp.rightMargin = V.dp(EDGE + 3 * 39);
@@ -1789,8 +1768,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         t.setFocusable(true);
         t.setFocusableInTouchMode(true);
         V.round(t, 6);
-        if (V.isGlass()) V.ensurePanel(t, 6, 0x1F0F131B, 0xFF1A1C22, 0);
-        else t.setBackground(V.shape(0xFF1A1C22, 6, 0));
+        t.setBackground(V.shape(0xFF1A1C22, 6, 0));
         final ImageView iv = V.image(this, ImageView.ScaleType.CENTER_CROP);
         t.addView(iv, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
         String art = !TextUtils.isEmpty(it.posterTall) ? it.posterTall : it.poster;
@@ -2087,7 +2065,6 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 : new LinearLayout.LayoutParams(U.WRAP, U.WRAP);
         p.rightMargin = V.dp(sp);
         r.addView(v, p);
-        if (V.isLiquid()) Liquid.emerge(v, r.getChildCount() - 1);
     }
 
     private void fillRows() {
@@ -2329,14 +2306,16 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             t.addView(gif, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
             final View ring = new View(this);
             GradientDrawable rg = V.shape(0, 11, 0);
-            rg.setStroke(V.dp(2), V.accent());
+            rg.setStroke(V.dp(2), V.TEXT);
             ring.setBackground(new android.graphics.drawable.InsetDrawable(rg, V.dp(1)));
             ring.setAlpha(0f);
             t.addView(ring, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
             t.setTag(sv.key);
             t.setContentDescription(sv.name);
             t.setOnFocusChangeListener((v, has) -> {
-                focusTile(t, ring, has);
+                t.animate().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f)
+                        .setDuration(170).setInterpolator(new DecelerateInterpolator()).start();
+                ring.animate().alpha(has ? 1f : 0f).setDuration(150).start();
                 if (has) {
                     playGif(t, gif, Streaming.gif(sv.key), tw, th);
                     int player = prefs.getInt("open_player", 0);
@@ -2376,14 +2355,16 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         t.addView(col, new FrameLayout.LayoutParams(tw, th, Gravity.CENTER));
         final View ring = new View(this);
         GradientDrawable rg = V.shape(0, 11, 0);
-        rg.setStroke(V.dp(2), V.accent());
+        rg.setStroke(V.dp(2), V.TEXT);
         ring.setBackground(new android.graphics.drawable.InsetDrawable(rg, V.dp(1)));
         ring.setAlpha(0f);
         t.addView(ring, new FrameLayout.LayoutParams(-1, -1));
         t.setTag("live");
         t.setContentDescription("Live TV guide");
         t.setOnFocusChangeListener((v, has) -> {
-            focusTile(t, ring, has);
+            t.animate().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f)
+                    .setDuration(170).setInterpolator(new DecelerateInterpolator()).start();
+            ring.animate().alpha(has ? 1f : 0f).setDuration(150).start();
             if (has) {
                 stopGif();
                 setHero("svc:live", "Live TV", "TV Guide", null,
@@ -2464,12 +2445,11 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         all.setFocusableInTouchMode(true);
         all.setLayoutParams(new LinearLayout.LayoutParams(tw, th));
         V.round(all, 12);
-        if (V.isGlass()) V.ensurePanel(all, 12, 0x2A10131C, V.GLASS, V.LINE);
-        else all.setBackground(V.shape(V.GLASS, 12, V.LINE));
+        all.setBackground(V.shape(V.GLASS, 12, V.LINE));
         LinearLayout allBox = U.row(this);
         allBox.setGravity(Gravity.CENTER);
         Icon g = new Icon(this, Icon.GRID4);
-        g.setColor(V.accent());
+        g.setColor(V.themeAccent);
         int is = V.dp(26);
         LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(is, is);
         gp.rightMargin = V.dp(9);
@@ -2491,28 +2471,17 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private void tileFocus(final FrameLayout t, final Runnable onFocus, final Runnable onBlur) {
         final View ring = new View(this);
         GradientDrawable rg = V.shape(0, 11, 0);
-        rg.setStroke(V.dp(2), V.accent());
+        rg.setStroke(V.dp(2), V.TEXT);
         ring.setBackground(new android.graphics.drawable.InsetDrawable(rg, V.dp(1)));
         ring.setAlpha(0f);
         t.addView(ring, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
         t.setOnFocusChangeListener((v, has) -> {
-            focusTile(t, ring, has);
+            t.animate().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f)
+                    .setDuration(170).setInterpolator(new DecelerateInterpolator()).start();
+            ring.animate().alpha(has ? 1f : 0f).setDuration(150).start();
             if (has && onFocus != null) onFocus.run();
             else if (!has && onBlur != null) onBlur.run();
         });
-    }
-
-    private void focusTile(View t, View ring, boolean has) {
-        if (V.isGlass()) {
-            Glass.Panel gp = V.panelOf(t);
-            if (gp != null) gp.setLit(has);
-        }
-        if (V.isLiquid()) Liquid.focus(t, has, 1.08f);
-        else {
-            t.animate().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f)
-                    .setDuration(170).setInterpolator(new DecelerateInterpolator()).start();
-        }
-        ring.animate().alpha(has ? 1f : 0f).setDuration(150).start();
     }
 
     private boolean homeHidden(Apps.App a) {

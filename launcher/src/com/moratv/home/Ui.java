@@ -1,15 +1,9 @@
 package com.moratv.home;
 
-import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Outline;
-import android.graphics.Paint;
-import android.graphics.RectF;
-import android.graphics.Shader;
-import android.graphics.LinearGradient;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -57,7 +51,7 @@ final class Ui {
         GradientDrawable g = new GradientDrawable();
         g.setColor(Color.TRANSPARENT);
         g.setCornerRadius(U.f(radiusUnits));
-        g.setStroke(Math.max(2, U.s(2.6f)), accent);
+        g.setStroke(Math.max(2, U.s(2.6f)), 0xFFFFFFFF);
         r.setBackground(g);
         r.setAlpha(0f);
         r.setDuplicateParentStateEnabled(false);
@@ -136,7 +130,7 @@ final class Ui {
         return card;
     }
 
-    /** Tab / chip that gets a slight accent tint when focused. */
+    /** Tab / chip that turns solid white when focused. */
     static TextView pill(Context c, String label, float size) {
         final TextView t = U.text(c, label, size, 0xCCFFFFFF, U.MED);
         t.setGravity(Gravity.CENTER);
@@ -149,11 +143,11 @@ final class Ui {
 
     static void stylePill(TextView t, boolean focused, boolean selected) {
         if (focused) {
-            t.setBackground(U.round(V.accentTint(), 18));
-            t.setTextColor(0xB3FFFFFF);
+            t.setBackground(U.round(0xFFFFFFFF, 18));
+            t.setTextColor(0xFF111216);
         } else if (selected) {
-            t.setBackground(U.ring(U.alpha(accent, 0.22f), accent, 1.5f, 18));
-            t.setTextColor(accent);
+            t.setBackground(U.ring(0x26FFFFFF, 0x40FFFFFF, 1, 18));
+            t.setTextColor(0xFFFFFFFF);
         } else {
             t.setBackground(new ColorDrawable(Color.TRANSPARENT));
             t.setTextColor(0xB3FFFFFF);
@@ -171,8 +165,8 @@ final class Ui {
         int is = Math.round(s * 0.52f);
         b.addView(icon, U.flp(is, is, Gravity.CENTER));
         b.setOnFocusChangeListener((v, has) -> {
-            v.setBackground(has ? U.round(V.accentTint(), sizeUnits / 2f) : null);
-            icon.setColor(0xFFFFFFFF);
+            v.setBackground(has ? U.round(0xFFFFFFFF, sizeUnits / 2f) : null);
+            icon.setColor(has ? 0xFF111216 : 0xFFFFFFFF);
             v.animate().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f).setDuration(140).start();
         });
         return b;
@@ -193,9 +187,9 @@ final class Ui {
         if (icon != null) icon.setColor(primary ? 0xFF101114 : 0xFFFFFFFF);
         b.setOnFocusChangeListener((v, has) -> {
             if (has) {
-                v.setBackground(U.round(V.accentTint(), 24));
-                t.setTextColor(0xFFFFFFFF);
-                if (icon != null) icon.setColor(0xFFFFFFFF);
+                v.setBackground(U.ring(primary ? 0xFFFFFFFF : 0xFFFFFFFF, accent, 2.5f, 24));
+                t.setTextColor(0xFF101114);
+                if (icon != null) icon.setColor(0xFF101114);
             } else {
                 v.setBackground(normal);
                 t.setTextColor(primary ? 0xFF101114 : 0xFFFFFFFF);
@@ -217,183 +211,5 @@ final class Ui {
         iv.setImageBitmap(b);
         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
         return iv;
-    }
-
-    /** Compact glass toggle used by settings rows. */
-    static final class LiquidToggle extends View {
-        private static final int GLASS_GREEN = 0xFF00CF55;
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private float position;
-        private int tint = GLASS_GREEN;
-        private boolean initialized;
-        private ValueAnimator animation;
-
-        LiquidToggle(Context c) {
-            super(c);
-            setWillNotDraw(false);
-        }
-
-        void setChecked(boolean checked, int color) {
-            int nextTint = U.mix(GLASS_GREEN, color, 0.12f);
-            boolean tintChanged = tint != nextTint;
-            tint = nextTint;
-            float target = checked ? 1f : 0f;
-            setContentDescription(checked ? "On" : "Off");
-            if (!initialized) {
-                initialized = true;
-                position = target;
-                invalidate();
-                return;
-            }
-            if (Math.abs(position - target) < 0.001f) {
-                if (tintChanged) invalidate();
-                return;
-            }
-            if (animation != null) animation.cancel();
-            animation = ValueAnimator.ofFloat(position, target);
-            animation.setDuration(190);
-            animation.setInterpolator(new DecelerateInterpolator(1.5f));
-            animation.addUpdateListener(a -> {
-                position = (Float) a.getAnimatedValue();
-                invalidate();
-            });
-            animation.start();
-        }
-
-        @Override protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            float w = getWidth();
-            float h = getHeight();
-            if (w <= 0f || h <= 0f) return;
-
-            float trackTop = h * 0.13f;
-            RectF track = new RectF(0f, trackTop, w * 0.86f, h - trackTop);
-            float trackRadius = track.height() * 0.5f;
-            int off = U.alpha(0xFF424953, 0.62f);
-            int trackColor = U.mix(off, GLASS_GREEN, position);
-
-            paint.setStyle(Paint.Style.FILL);
-            paint.setShader(null);
-            paint.setColor(trackColor);
-            paint.setShadowLayer(h * 0.08f, 0f, h * 0.02f,
-                    U.alpha(GLASS_GREEN, 0.36f * position));
-            canvas.drawRoundRect(track, trackRadius, trackRadius, paint);
-            paint.clearShadowLayer();
-
-            float glassWidth = w * 0.78f;
-            float glassLeft = (w - glassWidth) * position;
-            RectF glass = new RectF(glassLeft, 0f, glassLeft + glassWidth, h);
-            float glassRadius = h * 0.5f;
-            int glassColor = U.mix(0xFF89939A, tint, position);
-
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(Math.max(1f, h * 0.085f));
-            paint.setColor(U.alpha(glassColor, 0.34f * position));
-            paint.setShadowLayer(h * 0.12f, 0f, 0f,
-                    U.alpha(glassColor, 0.9f * position));
-            canvas.drawRoundRect(glass, glassRadius, glassRadius, paint);
-            paint.clearShadowLayer();
-
-            paint.setStyle(Paint.Style.FILL);
-            paint.setShader(null);
-            paint.setColor(0x16FFFFFF);
-            paint.setShadowLayer(h * 0.16f, 0f, h * 0.02f,
-                    U.alpha(glassColor, 0.86f * position));
-            canvas.drawRoundRect(glass, glassRadius, glassRadius, paint);
-            paint.clearShadowLayer();
-
-            paint.setShader(new LinearGradient(glass.left, glass.top, glass.left, glass.bottom,
-                    new int[] {0x38FFFFFF, 0x08FFFFFF, 0x2CFFFFFF},
-                    new float[] {0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
-            canvas.drawRoundRect(glass, glassRadius, glassRadius, paint);
-            paint.setShader(null);
-
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(Math.max(1f, h * 0.065f));
-            paint.setShader(new LinearGradient(glass.left, glass.top, glass.left, glass.bottom,
-                    new int[] {
-                            U.mix(0xFF52616A, 0xFF006B30, position),
-                            U.mix(0xFFB9C4C9, tint, position),
-                            U.mix(0xFFB9C4C9, tint, position),
-                            0xCFFFFFFF,
-                            U.mix(0xFFF0F7F3, tint, position)
-                    },
-                    new float[] {0f, 0.22f, 0.65f, 0.83f, 1f}, Shader.TileMode.CLAMP));
-            canvas.drawRoundRect(glass, glassRadius, glassRadius, paint);
-            paint.setShader(null);
-
-            RectF innerRim = new RectF(glass.left + h * 0.055f, h * 0.055f,
-                    glass.right - h * 0.055f, h * 0.945f);
-            paint.setStrokeWidth(Math.max(1f, h * 0.022f));
-            paint.setShader(new LinearGradient(glass.left, innerRim.top,
-                    glass.left, innerRim.bottom,
-                    new int[] {
-                            U.alpha(tint, 0.35f * position),
-                            0x38FFFFFF,
-                            0xCFFFFFFF,
-                            U.alpha(tint, 0.7f * position)
-                    },
-                    new float[] {0f, 0.55f, 0.84f, 1f}, Shader.TileMode.CLAMP));
-            canvas.drawRoundRect(innerRim, innerRim.height() * 0.5f,
-                    innerRim.height() * 0.5f, paint);
-            paint.setShader(null);
-
-            RectF topShine = new RectF(glass.left + h * 0.22f, h * 0.07f,
-                    glass.right - h * 0.11f, h * 0.17f);
-            paint.setStyle(Paint.Style.FILL);
-            paint.setShader(new LinearGradient(topShine.left, topShine.top,
-                    topShine.left, topShine.bottom,
-                    new int[] {0xA6FFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP));
-            canvas.drawRoundRect(topShine, topShine.height() * 0.5f,
-                    topShine.height() * 0.5f, paint);
-            paint.setShader(null);
-
-            RectF lowerShine = new RectF(glass.left + h * 0.23f, h * 0.82f,
-                    glass.right - h * 0.10f, h * 0.90f);
-            paint.setShader(new LinearGradient(lowerShine.left, lowerShine.top,
-                    lowerShine.left, lowerShine.bottom,
-                    new int[] {0x00FFFFFF, 0xDFFFFFFF}, null, Shader.TileMode.CLAMP));
-            canvas.drawRoundRect(lowerShine, lowerShine.height() * 0.5f,
-                    lowerShine.height() * 0.5f, paint);
-            paint.setShader(null);
-        }
-    }
-
-    /** Uses the liquid-glass switch only in that theme; Classic retains its original toggle. */
-    static final class SettingsToggle extends FrameLayout {
-        private final LiquidToggle liquidToggle;
-        private final View classicTrack;
-        private final View classicKnob;
-        private final boolean compact;
-
-        SettingsToggle(Context c, boolean compact) {
-            super(c);
-            this.compact = compact;
-            if (V.isLiquid()) {
-                liquidToggle = new LiquidToggle(c);
-                classicTrack = null;
-                classicKnob = null;
-                addView(liquidToggle, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
-            } else {
-                liquidToggle = null;
-                classicTrack = new View(c);
-                classicKnob = new View(c);
-                addView(classicTrack, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
-                int knobSize = compact ? 16 : 18;
-                int margin = compact ? 2 : 3;
-                addView(classicKnob, U.flp(U.s(knobSize), U.s(knobSize),
-                        Gravity.CENTER_VERTICAL | Gravity.START, margin, 0, margin, 0));
-            }
-        }
-
-        void setChecked(boolean checked, int color) {
-            if (liquidToggle != null) {
-                liquidToggle.setChecked(checked, color);
-                return;
-            }
-            classicTrack.setBackground(U.round(checked ? color : 0x40FFFFFF, compact ? 10 : 12));
-            classicKnob.setBackground(U.round(0xFFFFFFFF, compact ? 8 : 9));
-            classicKnob.setTranslationX(checked ? U.f(compact ? 18 : 20) : 0f);
-        }
     }
 }

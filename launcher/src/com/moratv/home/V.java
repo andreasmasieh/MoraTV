@@ -4,7 +4,6 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Outline;
 import android.graphics.Typeface;
-import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -22,11 +21,8 @@ import java.util.Map;
 
 /**
  * Design tokens and building blocks in the style of Veil (github.com/trbrnt/Veil): calm dark base,
- * artwork-led accent, Manrope type, glass pills that fill with the accent when focused.
+ * artwork-led accent, Manrope type, glass pills that turn solid white when focused.
  * Sizes are in Veil's dp: the UI is drawn for 1920x1080 at 2 px per dp.
- *
- * Three looks are available: Classic, Liquid Glass with refraction and springy focus motion, and
- * Frosted Glass with softly blurred, translucent panels.
  */
 final class V {
     private V() {}
@@ -38,13 +34,8 @@ final class V {
     static final int GLASS_STRONG = 0x1FFFFFFF;
     static final int LINE = 0x29FFFFFF;
 
-    // Keyed view tags (application resource id range, so they never clash with String tags).
-    static final int R_DIM = 0x7f0f0101;
-    static final int R_GLASS = 0x7f0f0102;
-    static final int R_ORIG = 0x7f0f0103;
-
-    /** Accents: id, name, background, accent. "haze" is the first-install house accent. */
-    static final String[][] ACCENTS = {
+    /** Themes: id, name, background, accent. "haze" is the first-install house theme. */
+    static final String[][] THEMES = {
             {"ember", "Ember", "#1B1411", "#FFA45C"},
             {"veil", "Veil", "#15171C", "#D9FF6B"},
             {"aurora", "Aurora", "#0E1621", "#5EF0C2"},
@@ -56,79 +47,19 @@ final class V {
             {"christmas", "Christmas", "#142418", "#F2C94C"},
     };
 
-    /** Overall UI looks: id, name. Classic is the default and preserves the previous look. */
-    static final String[][] UI_THEMES = {
-            {"classic", "Classic"},
-            {"liquid_glass", "Liquid Glass"},
-            {"frosted_glass", "Frosted Glass"},
-    };
-
-    // Kept as an alias for code that still says THEMES; these are accents, not UI themes.
-    static final String[][] THEMES = ACCENTS;
-
-    static final String P_UI_THEME = "ui_theme";
-    static final String UI_CLASSIC = "classic";
-    static final String UI_LIQUID = "liquid_glass";
-    static final String UI_FROSTED = "frosted_glass";
-
-    private static String uiTheme = UI_CLASSIC;
-    private static boolean liquid;
-    private static boolean frosted;
-
-    static boolean isLiquid() { return liquid; }
-    static boolean isFrosted() { return frosted; }
-    static boolean isGlass() { return liquid || frosted; }
-    static String uiThemeId(Context c) {
-        String id = U.prefs(c).getString(P_UI_THEME, UI_CLASSIC);
-        if (UI_LIQUID.equals(id)) return UI_LIQUID;
-        return UI_FROSTED.equals(id) ? UI_FROSTED : UI_CLASSIC;
-    }
-
     static boolean isChristmas(Context c) {
         return "christmas".equals(U.prefs(c).getString("theme", "haze"));
     }
 
     static int themeAccent = 0xFFC9B8FF;
-    /** Accent picked from the current artwork (null = accent setting). */
+    /** Accent picked from the current artwork (null = theme accent). */
     static Integer artAccent;
-    /** Set from the "accent_on" setting; when false, accent() returns the neutral text colour. */
-    static boolean accentOn = true;
 
-    static int accent() { if (!accentOn) return TEXT; return artAccent != null ? artAccent : themeAccent; }
-
-    /** Slightly translucent accent used for the focused/selected fill (not a solid accent). */
-    static int accentTint() { return U.alpha(accent(), 0.30f); }
-
-    /** Contrasting foreground for text and icons drawn on top of an accent-filled selection. */
-    static int onAccent() {
-        int c = accent();
-        float lum = (0.299f * Color.red(c) + 0.587f * Color.green(c) + 0.114f * Color.blue(c)) / 255f;
-        return lum > 0.58f ? INK : TEXT;
-    }
+    static int accent() { return artAccent != null ? artAccent : themeAccent; }
 
     static void loadTheme(Context c) {
-        uiTheme = uiThemeId(c);
-        liquid = UI_LIQUID.equals(uiTheme);
-        frosted = UI_FROSTED.equals(uiTheme);
-        accentOn = U.prefs(c).getBoolean("accent_on", true);
         String id = U.prefs(c).getString("theme", "haze");
-        for (String[] t : ACCENTS) if (t[0].equals(id)) {
-            BG = Color.parseColor(t[2]);
-            themeAccent = Color.parseColor(t[3]);
-            Ui.accent = accent();
-            Glass.refreshTint();
-            return;
-        }
-    }
-
-    /** Translucent glass body colour driven by the Accent setting. */
-    static int glassTint() {
-        if (frosted) {
-            int base = U.mix(0xFFD6DEE4, accentOn ? themeAccent : 0xFFFFFFFF, 0.08f);
-            return U.alpha(base, 0.20f);
-        }
-        int base = U.alpha(U.mix(0xFF0D0F15, accentOn ? themeAccent : BG, 0.34f), 0.42f);
-        return base;
+        for (String[] t : THEMES) if (t[0].equals(id)) { BG = Color.parseColor(t[2]); themeAccent = Color.parseColor(t[3]); return; }
     }
 
     static float scale = 1f;
@@ -141,35 +72,6 @@ final class V {
 
     static int dp(float v) { return Math.round(v * scale); }
     static float dpf(float v) { return v * scale; }
-
-    // ------------------------------------------------------------------ liquid glass surfaces
-
-    static Glass.Panel panelOf(View v) {
-        if (v == null) return null;
-        Object t = v.getTag(R_GLASS);
-        if (t instanceof Glass.Panel) return (Glass.Panel) t;
-        if (v.getBackground() instanceof Glass.Panel) return (Glass.Panel) v.getBackground();
-        return null;
-    }
-
-    /** Uses a glass panel in either glass theme, otherwise the classic shape. */
-    static Glass.Panel ensurePanel(View v, float radiusDp, int tint, int fallbackFill, int fallbackStroke) {
-        if (!isGlass()) {
-            v.setBackground(shape(fallbackFill, radiusDp, fallbackStroke));
-            v.setTag(R_GLASS, null);
-            return null;
-        }
-        Glass.Panel p = panelOf(v);
-        if (p == null) {
-            p = new Glass.Panel(v, radiusDp, glassTint(), fallbackFill, frosted);
-            v.setBackground(p);
-            v.setTag(R_GLASS, p);
-        } else {
-            p.setGlassTint(glassTint());
-            p.setFrosted(frosted);
-        }
-        return p;
-    }
 
     // ------------------------------------------------------------------ Manrope
 
@@ -234,7 +136,7 @@ final class V {
 
     // ------------------------------------------------------------------ pills
 
-    /** A Veil pill: glass capsule with a hairline, accent fill with contrast text when focused. */
+    /** A Veil pill: glass capsule with a hairline, solid white with dark text when focused. */
     static LinearLayout pill(Context c, float heightDp, float padStart, float padEnd) {
         final LinearLayout p = new LinearLayout(c);
         p.setOrientation(LinearLayout.HORIZONTAL);
@@ -242,65 +144,36 @@ final class V {
         p.setPadding(dp(padStart), 0, dp(padEnd), 0);
         p.setFocusable(true);
         p.setFocusableInTouchMode(true);
+        p.setBackground(shape(GLASS, heightDp / 2f, LINE));
         p.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(heightDp)));
         final float r = heightDp / 2f;
-        if (isGlass()) {
-            ensurePanel(p, r, 0x2A10131C, GLASS, LINE);
-        } else {
-            p.setBackground(shape(GLASS, r, LINE));
-        }
         p.setOnFocusChangeListener((v, has) -> stylePill(p, has, r, null));
         return p;
     }
 
     static void stylePill(ViewGroup p, boolean focused, float radiusDp, Runnable extra) {
-        if (isGlass()) {
-            Glass.Panel gp = ensurePanel(p, radiusDp, 0x2A10131C, GLASS, LINE);
-            if (gp != null) gp.setLit(focused);
-            tint(p, TEXT);
-            if (liquid) Liquid.focus(p, focused, 1.035f);
-            else p.animate().scaleX(focused ? 1.03f : 1f).scaleY(focused ? 1.03f : 1f)
-                    .setDuration(160).setInterpolator(new DecelerateInterpolator()).start();
-        } else {
-            p.setBackground(focused ? shape(accentTint(), radiusDp, 0) : shape(GLASS, radiusDp, LINE));
-            tint(p, TEXT);
-            p.animate().scaleX(focused ? 1.03f : 1f).scaleY(focused ? 1.03f : 1f)
-                    .setDuration(160).setInterpolator(new DecelerateInterpolator()).start();
-        }
+        p.setBackground(focused ? shape(TEXT, radiusDp, 0) : shape(GLASS, radiusDp, LINE));
+        tint(p, focused ? INK : TEXT);
+        p.animate().scaleX(focused ? 1.03f : 1f).scaleY(focused ? 1.03f : 1f)
+                .setDuration(160).setInterpolator(new DecelerateInterpolator()).start();
         if (extra != null) extra.run();
     }
 
-    /** Recolour text and icons inside a pill. */
+    /** Recolour text and icons inside a pill (dim lines keep their dimness). */
     static void tint(View v, int color) {
         if (v instanceof TextView) {
             TextView t = (TextView) v;
-            if (t.getTag(R_ORIG) == null) t.setTag(R_ORIG, t.getCurrentTextColor());
-            t.setTextColor(color);
+            Object dim = t.getTag(R_DIM);
+            t.setTextColor(dim != null ? U.alpha(color, (Float) dim) : color);
         } else if (v instanceof Icon) {
-            Icon ic = (Icon) v;
-            if (ic.getTag(R_ORIG) == null) ic.setTag(R_ORIG, ic.color());
-            ic.setColor(color);
+            ((Icon) v).setColor(color);
         } else if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
             for (int i = 0; i < g.getChildCount(); i++) tint(g.getChildAt(i), color);
         }
     }
 
-    /** Restores colours stored by the first {@link #tint(View, int)} call. */
-    static void untint(View v) {
-        if (v instanceof TextView) {
-            TextView t = (TextView) v;
-            Object orig = t.getTag(R_ORIG);
-            if (orig instanceof Integer) { t.setTextColor((Integer) orig); t.setTag(R_ORIG, null); }
-        } else if (v instanceof Icon) {
-            Icon ic = (Icon) v;
-            Object orig = ic.getTag(R_ORIG);
-            if (orig instanceof Integer) { ic.setColor((Integer) orig); ic.setTag(R_ORIG, null); }
-        } else if (v instanceof ViewGroup) {
-            ViewGroup g = (ViewGroup) v;
-            for (int i = 0; i < g.getChildCount(); i++) untint(g.getChildAt(i));
-        }
-    }
+    static final int R_DIM = 0x7f0f0101;
 
     static TextView dim(TextView t, float alpha) {
         t.setTag(R_DIM, alpha);
@@ -313,7 +186,7 @@ final class V {
         t.setEllipsize(TextUtils.TruncateAt.END);
     }
 
-    /** Round glass icon button (30 dp), accent-filled with contrast icon when focused. */
+    /** Round glass icon button (30 dp), white when focused. */
     /** Shrinks the whole page a little so edges and focus rings stay on the physical screen (projector overscan). */
     /**
      * Focused items grow a little and their outline sits on their edge, so no container may cut them off:
@@ -362,25 +235,13 @@ final class V {
         b.setFocusable(true);
         b.setFocusableInTouchMode(true);
         b.setContentDescription(label);
-        if (isGlass()) {
-            ensurePanel(b, 15, 0x300F131A, GLASS_STRONG, 0);
-        } else {
-            b.setBackground(shape(GLASS_STRONG, 15, 0));
-        }
+        b.setBackground(shape(GLASS_STRONG, 15, 0));
         b.addView(icon, U.flp(dp(13), dp(13), Gravity.CENTER));
         icon.setColor(TEXT);
         b.setOnFocusChangeListener((v, has) -> {
-            if (isGlass()) {
-                Glass.Panel gp = ensurePanel(b, 15, 0x300F131A, GLASS_STRONG, 0);
-                if (gp != null) gp.setLit(has);
-                icon.setColor(TEXT);
-                if (liquid) Liquid.focus(b, has, 1.1f);
-                else b.animate().scaleX(has ? 1.1f : 1f).scaleY(has ? 1.1f : 1f).setDuration(150).start();
-            } else {
-                b.setBackground(shape(has ? accentTint() : GLASS_STRONG, 15, 0));
-                icon.setColor(TEXT);
-                b.animate().scaleX(has ? 1.1f : 1f).scaleY(has ? 1.1f : 1f).setDuration(150).start();
-            }
+            b.setBackground(shape(has ? TEXT : GLASS_STRONG, 15, 0));
+            icon.setColor(has ? INK : TEXT);
+            b.animate().scaleX(has ? 1.1f : 1f).scaleY(has ? 1.1f : 1f).setDuration(150).start();
         });
         return b;
     }
