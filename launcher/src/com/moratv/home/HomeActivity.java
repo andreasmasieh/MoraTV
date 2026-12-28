@@ -111,6 +111,12 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private boolean updateChecking;
     private final java.util.Map<String, LinearLayout> addonBlocks = new java.util.LinkedHashMap<String, LinearLayout>();
     private final java.util.Map<String, List<ContinueWatchlist.Item>> addonItems = new java.util.LinkedHashMap<String, List<ContinueWatchlist.Item>>();
+    private static final class PendingAddon {
+        final Addons.Addon addon; final Addons.Catalog cat; final LinearLayout row;
+        boolean loading; boolean loaded;
+        PendingAddon(Addons.Addon a, Addons.Catalog c, LinearLayout r) { addon = a; cat = c; row = r; }
+    }
+    private final java.util.List<PendingAddon> pendingAddons = new java.util.ArrayList<PendingAddon>();
     private boolean manifestInstalled;
     private ScrollView rowScroll;
     private FrameLayout rowViewport;
@@ -680,6 +686,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         rowContent.setClipChildren(false);
         rowContent.setClipToPadding(false);
         rowScroll.addView(rowContent, new FrameLayout.LayoutParams(U.MATCH, U.WRAP));
+        rowScroll.getViewTreeObserver().addOnScrollChangedListener(this::maybeLoadVisibleAddonRows);
         col.addView(rowScroll, new LinearLayout.LayoutParams(U.MATCH, V.dp(176)));
         buildServices();
         buildApps();
@@ -1741,6 +1748,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
     private void buildAddonBlocks() {
         addonBlocks.clear();
+        pendingAddons.clear();
         for (final Addons.Addon addon : Addons.load(this)) {
             if (!addon.enabled) continue;
             // Each enabled category gets its own row: "Movies", "Series", and so on.
@@ -1753,22 +1761,75 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 LinearLayout r = row(block, 12);
                 r.setMinimumHeight(V.dp(134));
                 addonBlocks.put(cat.rowKey(addon.id), block);
-                loadAddonCatalog(addon, cat, r);
+                // Lazy-load: only fetch/render when the row scrolls near view to avoid loading hundreds of posters at once.
+                pendingAddons.add(new PendingAddon(addon, cat, r));
+            }
+        }
+        // Load the first couple of rows eagerly so the home screen isn't empty; rest load on scroll.
+        for (int i = 0; i < pendingAddons.size() && i < 2; i++) {
+            PendingAddon p = pendingAddons.get(i);
+            p.loading = true;
+            loadAddonCatalog(p);
+        }
+        rowContent.post(this::maybeLoadVisibleAddonRows);
+    }
+
+    private void maybeLoadVisibleAddonRows() {
+        if (rowScroll == null || rowContent == null) return;
+        if (rowScroll.getHeight() == 0) {
+            rowContent.post(this::maybeLoadVisibleAddonRows);
+            return;
+        }
+        int scrollY = rowScroll.getScrollY();
+        int vh = rowScroll.getHeight();
+        int limit = scrollY + vh + V.dp(600); // preload a bit below the fold
+        int top = rowContent.getPaddingTop();
+        for (int i = 0; i < rowContent.getChildCount(); i++) {
+            View child = rowContent.getChildAt(i);
+            if (!(child instanceof LinearLayout) || child.getVisibility() == View.GONE) continue;
+            int ch = child.getHeight() > 0 ? child.getHeight() : child.getMeasuredHeight();
+            int topMargin = 0, bottomMargin = 0;
+            if (child.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams clp = (LinearLayout.LayoutParams) child.getLayoutParams();
+                topMargin = clp.topMargin; bottomMargin = clp.bottomMargin;
+            }
+            int childTop = top + topMargin;
+            int bottom = childTop + ch;
+            if (bottom >= scrollY - V.dp(200) && childTop <= limit) {
+                loadAddonBlockIfPending(child);
+            }
+            top = bottom + bottomMargin;
+        }
+    }
+
+    private void loadAddonBlockIfPending(View block) {
+        Object tag = block.getTag();
+        if (!(tag instanceof String)) return;
+        String key = (String) tag;
+        for (int i = 0; i < pendingAddons.size(); i++) {
+            PendingAddon p = pendingAddons.get(i);
+            if (!p.loaded && !p.loading && key.equals(p.cat.rowKey(p.addon.id))) {
+                p.loading = true;
+                loadAddonCatalog(p);
+                return;
             }
         }
     }
 
-    private void loadAddonCatalog(final Addons.Addon addon, final Addons.Catalog cat, final LinearLayout row) {
+    private void loadAddonCatalog(final PendingAddon pending) {
+        final LinearLayout row = pending.row;
         row.removeAllViews();
-        final String label = addon.name;
-        final String cacheKey = cat.rowKey(addon.id);
+        final String label = pending.addon.name;
+        final String cacheKey = pending.cat.rowKey(pending.addon.id);
         List<ContinueWatchlist.Item> cached = addonItems.get(cacheKey);
         if (cached != null) {
+            pending.loaded = true;
+            pending.loading = false;
             addAddonTiles(row, cached, label);
             return;
         }
         U.IO.execute(() -> {
-            final List<ContinueWatchlist.Item> all = Addons.fetchCatalogItems(addon, cat);
+            final List<ContinueWatchlist.Item> all = Addons.fetchCatalogItems(pending.addon, pending.cat);
             final List<ContinueWatchlist.Item> items = new ArrayList<ContinueWatchlist.Item>();
             for (ContinueWatchlist.Item it : all) {
                 if (it != null) items.add(it);
@@ -1776,8 +1837,12 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             }
             addonItems.put(cacheKey, items);
             U.MAIN.post(() -> {
+                pending.loaded = true;
+                pending.loading = false;
                 if (row.getParent() == null) return; // stale row from an earlier build
                 addAddonTiles(row, items, label);
+                // Layout changed; more rows may now be in range.
+                if (rowContent != null) rowContent.post(HomeActivity.this::maybeLoadVisibleAddonRows);
             });
         });
     }

@@ -24,7 +24,7 @@ final class Img {
 
     private static final String TAG = "MoraTVImg";
     private static final LruCache<String, Bitmap> mem = new LruCache<String, Bitmap>(
-            (int) Math.min(20 * 1024, Runtime.getRuntime().maxMemory() / 1024 / 8)) {
+            (int) Math.min(12 * 1024, Runtime.getRuntime().maxMemory() / 1024 / 8)) {
         @Override protected int sizeOf(String k, Bitmap b) { return b.getByteCount() / 1024; }
     };
     private static final HashMap<String, ArrayList<Cb>> pending = new HashMap<>();
