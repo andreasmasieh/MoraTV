@@ -55,7 +55,8 @@ public class SettingsActivity extends Activity {
     private SharedPreferences prefs;
     private LinearLayout list;
     private FrameLayout root, panel;
-    private View themeRow;
+    private View dimView;
+    private View themeRow, accentRow;
     private String builtTheme;
     private final List<Runnable> refreshers = new ArrayList<>();
     private File pendingUpdateApk;
@@ -66,14 +67,19 @@ public class SettingsActivity extends Activity {
         U.init(this);
         V.init(this);
         prefs = U.prefs(this);
-        accent = V.themeAccent;
+        accent = V.accent();
 
         root = new FrameLayout(this);
-        View dim = Ui.gradient(this, GradientDrawable.Orientation.RIGHT_LEFT, 0xCC000000, 0x8C000000, 0x33000000);
-        root.addView(dim, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
+        dimView = new View(this);
+        root.addView(dimView, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
+        syncBackdrop();
 
         panel = new FrameLayout(this);
-        panel.setBackground(V.shape(U.alpha(U.mix(V.BG, 0xFFFFFFFF, 0.1f), 0.95f), 20, V.LINE));
+        if (V.isGlass()) {
+            V.ensurePanel(panel, 20, 0x1F0F131B, U.alpha(U.mix(V.BG, 0xFFFFFFFF, 0.08f), 0.28f), U.alpha(V.TEXT, 0.16f));
+        } else {
+            V.ensurePanel(panel, 20, 0x2A0D1119, U.alpha(U.mix(V.BG, 0xFFFFFFFF, 0.1f), 0.95f), V.LINE);
+        }
         panel.setElevation(U.f(20));
         root.addView(panel, U.flp(U.s(600), U.MATCH, Gravity.END, 0, 24, 24, 24));
 
@@ -88,24 +94,59 @@ public class SettingsActivity extends Activity {
         panel.addView(sv, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
         setContentView(root);
         build();
+        Glass.begin(this, this, Glass.cachedScene());
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        Glass.begin(this, this, Glass.cachedScene());
+    }
+
+    @Override protected void onStop() {
+        Glass.pause(this);
+        super.onStop();
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        Liquid.towards(e);
+        return super.dispatchKeyEvent(e);
     }
 
     @Override protected void onResume() {
         super.onResume();
         V.loadTheme(this);
-        accent = V.themeAccent;
-        String theme = prefs.getString("theme", "haze");
-        if (builtTheme != null && !builtTheme.equals(theme)) build();
+        accent = V.accent();
+        String theme = prefs.getString("theme", "haze") + "|" + V.uiThemeId(this);
+        if (builtTheme != null && !builtTheme.equals(theme)) {
+            Glass.begin(this, this, Glass.cachedScene());
+            build();
+        }
         for (Runnable r : refreshers) r.run();
         resumePendingUpdateInstall();
     }
 
+    private void syncBackdrop() {
+        if (dimView == null) return;
+        dimView.setBackground(new GradientDrawable(GradientDrawable.Orientation.RIGHT_LEFT,
+                V.isFrosted()
+                        ? new int[] {0x70000000, 0x28000000, 0x00000000}
+                        : V.isLiquid()
+                                ? new int[] {0x99000000, 0x44000000, 0x00000000}
+                                : new int[] {0xCC000000, 0x8C000000, 0x33000000}));
+    }
+
     private void build() {
+        syncBackdrop();
         list.removeAllViews();
         refreshers.clear();
-        builtTheme = prefs.getString("theme", "haze");
+        builtTheme = prefs.getString("theme", "haze") + "|" + V.uiThemeId(this);
         themeRow = null;
-        panel.setBackground(V.shape(U.alpha(U.mix(V.BG, 0xFFFFFFFF, 0.1f), 0.95f), 20, V.LINE));
+        accentRow = null;
+        if (V.isGlass()) {
+            V.ensurePanel(panel, 20, 0x1F0F131B, U.alpha(U.mix(V.BG, 0xFFFFFFFF, 0.08f), 0.28f), U.alpha(V.TEXT, 0.16f));
+        } else {
+            V.ensurePanel(panel, 20, 0x2A0D1119, U.alpha(U.mix(V.BG, 0xFFFFFFFF, 0.1f), 0.95f), V.LINE);
+        }
 
         TextView h = V.text(this, "MoraTV", 26, 800, 0xFFFFFFFF);
         list.addView(h);
@@ -113,10 +154,12 @@ public class SettingsActivity extends Activity {
         list.addView(sub, U.llp(U.WRAP, U.WRAP, 0, 8, 0, 6));
 
         section("APPEARANCE & DISPLAY", Icon.PALETTE);
-        selection("Theme", this::themeName, () -> cycleTheme(-1), () -> cycleTheme(1));
+        selection("Theme", this::uiThemeName, () -> cycleUiTheme(-1), () -> cycleUiTheme(1));
+        selection("Accent", this::themeName, () -> cycleTheme(-1), () -> cycleTheme(1));
         choice("Screen edge margin", "edge", 64, new int[] {48, 64, 80, 96},
                 new String[] {"Small", "Medium", "Large", "Extra large"});
         toggle("Colours from artwork", "The accent glows in the colours of what's on screen", "art_colours", true);
+        toggle("Colour accent", "When off, Accent has no effect: selections use the neutral white/ink look", "accent_on", true);
         selection("Home effect", this::homeEffectName, () -> cycleHomeEffect(-1), () -> cycleHomeEffect(1));
         homeRowDropdown();
         toggle("Weather", "Temperature next to the clock (Open-Meteo, no account)", "weather", true);
@@ -233,13 +276,8 @@ public class SettingsActivity extends Activity {
         // Master On/Off switch lives in the header pill itself, right of the title:
         // tap it (or press Left/Right with the header focused) to toggle the whole
         // addon; clicking the rest of the header expands/collapses the categories.
-        final View sw = new View(this);
-        final View knob = new View(this);
-        knob.setBackground(U.round(0xFFFFFFFF, 9));
-        final FrameLayout track = new FrameLayout(this);
+        final Ui.SettingsToggle track = new Ui.SettingsToggle(this, false);
         track.setClickable(true);
-        track.addView(sw, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
-        track.addView(knob, U.flp(U.s(18), U.s(18), Gravity.CENTER_VERTICAL | Gravity.START, 3, 0, 3, 0));
         header.addView(track, U.llp(U.s(44), U.s(24), 12, 0, 0, 0));
         final TextView arrow = U.text(this, "▼", 11, 0xB3FFFFFF, U.REG);
         header.addView(arrow, U.llp(U.WRAP, U.WRAP, 8, 0, 0, 0));
@@ -253,8 +291,7 @@ public class SettingsActivity extends Activity {
         refreshHeader[0] = () -> {
             Addons.Addon fresh = Addons.find(SettingsActivity.this, addon.id);
             boolean on = (fresh != null ? fresh : addon).enabled;
-            sw.setBackground(U.round(on ? accent : 0x40FFFFFF, 12));
-            knob.setTranslationX(on ? U.f(20) : 0f);
+            track.setChecked(on, accent);
             arrow.setText(drop.getVisibility() == View.VISIBLE ? "▲" : "▼");
         };
         final Runnable toggleAddon = () -> {
@@ -318,21 +355,26 @@ public class SettingsActivity extends Activity {
         row.setPadding(U.s(16), U.s(12), U.s(16), U.s(12));
         row.setFocusable(true);
         row.setFocusableInTouchMode(true);
-        row.setBackground(U.round(0x08FFFFFF, 12));
+        if (V.isGlass()) V.ensurePanel(row, 12, 0x1F0F131B, 0x08FFFFFF, 0);
+        else row.setBackground(U.round(0x08FFFFFF, 12));
         final TextView tv = U.text(this, label, 14, on ? 0xFFFFFFFF : 0x88FFFFFF, U.REG);
         row.addView(tv, new LinearLayout.LayoutParams(0, U.WRAP, 1f));
-        FrameLayout track = new FrameLayout(this);
-        View sw = new View(this);
-        sw.setBackground(U.round(on ? accent : 0x40FFFFFF, 12));
-        View knob = new View(this);
-        knob.setBackground(U.round(0xFFFFFFFF, 9));
-        knob.setTranslationX(on ? U.f(20) : 0f);
-        track.addView(sw, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
-        track.addView(knob, U.flp(U.s(18), U.s(18), Gravity.CENTER_VERTICAL | Gravity.START, 3, 0, 3, 0));
+        Ui.SettingsToggle track = new Ui.SettingsToggle(this, false);
+        track.setChecked(on, accent);
         row.addView(track, U.llp(U.s(44), U.s(24), 16, 0, 0, 0));
-        row.setOnFocusChangeListener((v, has) -> v.setBackground(has ? U.ring(0x20FFFFFF, accent, 2, 12) : U.round(0x08FFFFFF, 12)));
+        row.setOnFocusChangeListener((v, has) -> focusSimpleRow(v, has));
         row.setOnClickListener(v -> onClick.run());
         return row;
+    }
+
+    private void focusSimpleRow(View v, boolean has) {
+        if (V.isGlass()) {
+            Glass.Panel gp = V.ensurePanel(v, 12, 0x1F0F131B, 0x08FFFFFF, 0);
+            if (gp != null) gp.setLit(has);
+            if (V.isLiquid()) Liquid.focus(v, has, 1.012f);
+        } else {
+            v.setBackground(has ? U.round(V.accentTint(), 12) : U.round(0x08FFFFFF, 12));
+        }
     }
 
     private LinearLayout simpleDropRow(String text, final Runnable onClick) {
@@ -340,10 +382,11 @@ public class SettingsActivity extends Activity {
         row.setPadding(U.s(16), U.s(12), U.s(16), U.s(12));
         row.setFocusable(true);
         row.setFocusableInTouchMode(true);
-        row.setBackground(U.round(0x08FFFFFF, 12));
+        if (V.isGlass()) V.ensurePanel(row, 12, 0x1F0F131B, 0x08FFFFFF, 0);
+        else row.setBackground(U.round(0x08FFFFFF, 12));
         final TextView tv = U.text(this, text, 14, 0xFFFFFFFF, U.REG);
         row.addView(tv, new LinearLayout.LayoutParams(0, U.WRAP, 1f));
-        row.setOnFocusChangeListener((v, has) -> v.setBackground(has ? U.ring(0x20FFFFFF, accent, 2, 12) : U.round(0x08FFFFFF, 12)));
+        row.setOnFocusChangeListener((v, has) -> focusSimpleRow(v, has));
         row.setOnClickListener(v -> onClick.run());
         return row;
     }
@@ -468,7 +511,7 @@ public class SettingsActivity extends Activity {
 
         LinearLayout card = U.col(this);
         card.setPadding(U.s(28), U.s(24), U.s(28), U.s(24));
-        card.setBackground(V.shape(U.alpha(U.mix(V.BG, 0xFFFFFFFF, 0.08f), 0.98f), 22, U.alpha(V.TEXT, 0.18f)));
+        V.ensurePanel(card, 22, 0x4A131922, U.alpha(U.mix(V.BG, 0xFFFFFFFF, 0.08f), 0.98f), U.alpha(V.TEXT, 0.18f));
         card.setElevation(U.f(18));
         card.setGravity(Gravity.CENTER_HORIZONTAL);
 
@@ -500,16 +543,16 @@ public class SettingsActivity extends Activity {
         hint.setGravity(Gravity.CENTER);
         card.addView(hint, U.llp(U.WRAP, U.WRAP, 0, 14, 0, 0));
 
-        TextView close = V.text(this, "Close", 14, 700, V.INK);
+        TextView close = V.text(this, "Close", 14, 700, V.TEXT);
         close.setPadding(U.s(20), U.s(10), U.s(20), U.s(10));
-        close.setBackground(V.shape(V.accent(), 12, 0));
+        close.setBackground(V.shape(V.accentTint(), 12, 0));
         close.setFocusable(true);
         close.setFocusableInTouchMode(true);
         close.setGravity(Gravity.CENTER);
         close.setOnClickListener(v -> hideAddonInstallDialog());
         close.setOnFocusChangeListener((v, has) -> {
-            close.setBackground(V.shape(has ? 0xFFFFFFFF : V.accent(), 12, 0));
-            close.setTextColor(V.INK);
+            close.setBackground(V.shape(V.accentTint(), 12, 0));
+            close.setTextColor(V.TEXT);
         });
         LinearLayout.LayoutParams closelp = U.llp(U.WRAP, U.WRAP, 0, 18, 0, 0);
         closelp.gravity = Gravity.CENTER_HORIZONTAL;
@@ -551,6 +594,7 @@ public class SettingsActivity extends Activity {
     @Override protected void onDestroy() {
         if (addonServer != null) addonServer.stop();
         if (tmdbServer != null) tmdbServer.stop();
+        Glass.end(this);
         super.onDestroy();
     }
     private void installLiveTv() {
@@ -592,7 +636,8 @@ public class SettingsActivity extends Activity {
         row.setPadding(U.s(18), U.s(13), U.s(18), U.s(13));
         row.setFocusable(true);
         row.setFocusableInTouchMode(true);
-        row.setBackground(U.round(0x0DFFFFFF, 14));
+        if (V.isGlass()) V.ensurePanel(row, 12, 0x1F0F131B, 0x0DFFFFFF, 0);
+        else row.setBackground(U.round(0x0DFFFFFF, 14));
         LinearLayout texts = U.col(this);
         TextView tt = U.text(this, title, 16, 0xFFFFFFFF, U.MED);
         texts.addView(tt);
@@ -608,8 +653,14 @@ public class SettingsActivity extends Activity {
 
     private void focusStyle(final View row, final TextView value) {
         row.setOnFocusChangeListener((v, has) -> {
-            v.setBackground(has ? U.ring(0x24FFFFFF, accent, 2, 14) : U.round(0x0DFFFFFF, 14));
-            if (value != null) value.setTextColor(has ? 0xFFFFFFFF : 0xB3FFFFFF);
+            if (V.isGlass()) {
+                Glass.Panel gp = V.ensurePanel(row, 12, 0x1F0F131B, 0x0DFFFFFF, 0);
+                if (gp != null) gp.setLit(has);
+                if (value != null) value.setTextColor(0xB3FFFFFF);
+                if (V.isLiquid()) Liquid.focus(row, has, 1.012f);
+            } else {
+                v.setBackground(has ? U.round(V.accentTint(), 14) : U.round(0x0DFFFFFF, 14));
+            }
         });
     }
 
@@ -644,23 +695,29 @@ public class SettingsActivity extends Activity {
 
     private void toggle(String title, String subtitle, final String key, final boolean def) {
         final LinearLayout row = rowBase(title, subtitle);
-        final View sw = new View(this);
-        final View knob = new View(this);
-        FrameLayout track = new FrameLayout(this);
-        track.addView(sw, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
-        track.addView(knob, U.flp(U.s(18), U.s(18), Gravity.CENTER_VERTICAL | Gravity.START, 3, 0, 3, 0));
+        final Ui.SettingsToggle track = new Ui.SettingsToggle(this, false);
         row.addView(track, U.llp(U.s(44), U.s(24), 16, 0, 0, 0));
         final Runnable refresh = () -> {
             boolean on = prefs.getBoolean(key, def);
-            sw.setBackground(U.round(on ? accent : 0x40FFFFFF, 12));
-            knob.setBackground(U.round(0xFFFFFFFF, 9));
-            knob.setTranslationX(on ? U.f(20) : 0);
+            track.setChecked(on, accent);
         };
         refreshers.add(refresh);
         focusStyle(row, null);
         row.setOnClickListener(v -> {
             prefs.edit().putBoolean(key, !prefs.getBoolean(key, def)).apply();
-            refresh.run();
+            if ("accent_on".equals(key)) {
+                V.loadTheme(this);
+                accent = V.accent();
+                Glass.refreshTint();
+                for (Runnable refresher : refreshers) refresher.run();
+                if (row.hasFocus()) {
+                    Glass.Panel panel = V.ensurePanel(row, 12, 0x1F0F131B, 0x08FFFFFF, 0);
+                    if (panel != null) panel.setLit(true);
+                    else row.setBackground(U.round(V.accentTint(), 14));
+                }
+            } else {
+                refresh.run();
+            }
         });
         refresh.run();
     }
@@ -668,6 +725,7 @@ public class SettingsActivity extends Activity {
     private void selection(String title, final Text value, final Runnable previous, final Runnable next) {
         final LinearLayout row = rowBase(title, null);
         if ("Theme".equals(title)) themeRow = row;
+        else if ("Accent".equals(title)) accentRow = row;
         final TextView val = U.text(this, "", 13, 0xB3FFFFFF, U.REG);
         val.setMaxWidth(U.s(260));
         val.setGravity(Gravity.END);
@@ -783,6 +841,7 @@ public class SettingsActivity extends Activity {
         refreshers.add(refresh);
         focusStyle(row, val);
         if ("Theme".equals(title)) themeRow = row;
+        else if ("Accent".equals(title)) accentRow = row;
         if (onClick != null) row.setOnClickListener(v -> { onClick.run(); refresh.run(); });
         refresh.run();
     }
@@ -828,7 +887,7 @@ public class SettingsActivity extends Activity {
                 GradientDrawable g = new GradientDrawable();
                 g.setCornerRadius(U.f(16));
                 g.setColor(0);
-                if (foc) g.setStroke(U.s(3), 0xFFFFFFFF);
+                if (foc) g.setStroke(U.s(3), accent);
                 else if (sel) g.setStroke(U.s(2.5f), accent);
                 else g.setStroke(U.s(1), 0x33FFFFFF);
                 ring.setBackground(g);
@@ -909,11 +968,7 @@ public class SettingsActivity extends Activity {
 
     private void buildContinueWatchList() {
         final LinearLayout row = rowBase("Continue watch list", "Choose which streaming apps feed into your continue watching row");
-        final View sw = new View(this);
-        final View knob = new View(this);
-        FrameLayout track = new FrameLayout(this);
-        track.addView(sw, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
-        track.addView(knob, U.flp(U.s(18), U.s(18), Gravity.CENTER_VERTICAL | Gravity.START, 3, 0, 3, 0));
+        final Ui.SettingsToggle track = new Ui.SettingsToggle(this, false);
         row.addView(track, U.llp(U.s(44), U.s(24), 16, 0, 0, 0));
         final TextView arrow = U.text(this, "▼", 11, 0xB3FFFFFF, U.REG);
         row.addView(arrow, U.llp(U.WRAP, U.WRAP, 8, 0, 0, 0));
@@ -953,9 +1008,7 @@ public class SettingsActivity extends Activity {
 
         final Runnable refresh = () -> {
             boolean on = prefs.getBoolean(U.P_HERO_FILL, true);
-            sw.setBackground(U.round(on ? accent : 0x40FFFFFF, 12));
-            knob.setBackground(U.round(0xFFFFFFFF, 9));
-            knob.setTranslationX(on ? U.f(20) : 0);
+            track.setChecked(on, accent);
             boolean expanded = prefs.getBoolean("cw_expanded", true);
             boolean open = on && expanded;
             container.setVisibility(open ? View.VISIBLE : View.GONE);
@@ -1043,18 +1096,12 @@ public class SettingsActivity extends Activity {
         TextView tt = U.text(this, title, 14, 0xFFFFFFFF, U.REG);
         row.addView(tt, new LinearLayout.LayoutParams(0, U.WRAP, 1f));
 
-        final View sw = new View(this);
-        final View knob = new View(this);
-        FrameLayout track = new FrameLayout(this);
-        track.addView(sw, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
-        track.addView(knob, U.flp(U.s(16), U.s(16), Gravity.CENTER_VERTICAL | Gravity.START, 2, 0, 2, 0));
+        final Ui.SettingsToggle track = new Ui.SettingsToggle(this, true);
         row.addView(track, U.llp(U.s(38), U.s(20), 12, 0, 0, 0));
 
         final Runnable refresh = () -> {
             boolean on = prefs.getBoolean(key, def);
-            sw.setBackground(U.round(on ? accent : 0x40FFFFFF, 10));
-            knob.setBackground(U.round(0xFFFFFFFF, 8));
-            knob.setTranslationX(on ? U.f(18) : 0);
+            track.setChecked(on, accent);
         };
         refreshers.add(refresh);
         focusStyle(row, null);
@@ -1503,18 +1550,38 @@ public class SettingsActivity extends Activity {
 
     private String themeName() {
         String id = prefs.getString("theme", "haze");
-        for (String[] t : V.THEMES) if (t[0].equals(id)) return t[1];
+        for (String[] t : V.ACCENTS) if (t[0].equals(id)) return t[1];
         return "Haze";
+    }
+
+    private String uiThemeName() {
+        String id = V.uiThemeId(this);
+        for (String[] t : V.UI_THEMES) if (t[0].equals(id)) return t[1];
+        return "Classic";
     }
 
     private void cycleTheme(int direction) {
         String id = prefs.getString("theme", "haze");
         int i = 0;
-        for (int k = 0; k < V.THEMES.length; k++) if (V.THEMES[k][0].equals(id)) i = k;
-        int next = (i + direction + V.THEMES.length) % V.THEMES.length;
-        prefs.edit().putString("theme", V.THEMES[next][0]).apply();
+        for (int k = 0; k < V.ACCENTS.length; k++) if (V.ACCENTS[k][0].equals(id)) i = k;
+        int next = (i + direction + V.ACCENTS.length) % V.ACCENTS.length;
+        prefs.edit().putString("theme", V.ACCENTS[next][0]).apply();
         V.loadTheme(this);
-        accent = V.themeAccent;
+        accent = V.accent();
+        Glass.begin(this, this, Glass.cachedScene());
+        build();
+        if (accentRow != null) accentRow.post(accentRow::requestFocus);
+    }
+
+    private void cycleUiTheme(int direction) {
+        String id = V.uiThemeId(this);
+        int i = 0;
+        for (int k = 0; k < V.UI_THEMES.length; k++) if (V.UI_THEMES[k][0].equals(id)) i = k;
+        int next = (i + direction + V.UI_THEMES.length) % V.UI_THEMES.length;
+        prefs.edit().putString(V.P_UI_THEME, V.UI_THEMES[next][0]).apply();
+        V.loadTheme(this);
+        accent = V.accent();
+        Glass.begin(this, this, Glass.cachedScene());
         build();
         if (themeRow != null) themeRow.post(themeRow::requestFocus);
     }

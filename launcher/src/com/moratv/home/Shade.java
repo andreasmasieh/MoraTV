@@ -34,7 +34,8 @@ final class Shade extends FrameLayout {
         if (glow == null ? lastGlow == null : glow.equals(lastGlow)) { if (bg == lastBg) return; }
         lastGlow = glow;
         lastBg = bg;
-        final int w = Math.max(320, U.W / 2), h = Math.max(180, U.H / 2);
+        final int w = Math.max(320, Math.min(1280, U.W / 2));
+        final int h = Math.max(180, Math.min(720, U.H / 2));
         U.IO.execute(() -> {
             final Bitmap bm = bake(w, h, bg, glow);
             U.MAIN.post(() -> {

@@ -39,6 +39,26 @@ public class ServiceActivity extends Activity {
     private int shown = -1, pending = -1;
     private final Runnable showPending = () -> { if (pending >= 0) show(pending); };
 
+    @Override protected void onStart() {
+        super.onStart();
+        Glass.begin(this, this, null);
+    }
+
+    @Override protected void onStop() {
+        Glass.pause(this);
+        super.onStop();
+    }
+
+    @Override protected void onDestroy() {
+        Glass.end(this);
+        super.onDestroy();
+    }
+
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) {
+        Liquid.towards(e);
+        return super.dispatchKeyEvent(e);
+    }
+
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         U.init(this);
@@ -48,6 +68,7 @@ public class ServiceActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(V.BG);
         getWindow().setBackgroundDrawable(null);
+        if (V.isGlass()) root.addView(new Aurora(this), new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
 
         // Spotlight backdrop: fixed size, top-right, blended into the page on its left and bottom.
         FrameLayout backBox = new FrameLayout(this);
@@ -127,6 +148,7 @@ public class ServiceActivity extends Activity {
         root.addView(status, stp);
 
         setContentView(root);
+        Glass.begin(this, this, null);
         // Only the rows may draw past their edges (focus outlines); the spotlight and the rows area
         // itself stay clipped so nothing slides over the top half.
         V.unclipAll(grid);
@@ -207,6 +229,7 @@ public class ServiceActivity extends Activity {
             LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(pw, ph);
             cp.rightMargin = k == idx.size() - 1 ? 0 : V.dp(10);
             row.addView(card, cp);
+            if (V.isLiquid()) Liquid.emerge(card, k);
             if (first == null) first = card;
         }
         return first;
@@ -217,7 +240,8 @@ public class ServiceActivity extends Activity {
         final FrameLayout card = new FrameLayout(this);
         card.setFocusable(true);
         card.setFocusableInTouchMode(true);
-        card.setBackground(V.shape(0xFF181A20, 8, 0));
+        if (V.isGlass()) V.ensurePanel(card, 8, 0x1F0F131B, 0xFF181A20, 0);
+        else card.setBackground(V.shape(0xFF181A20, 8, 0));
         card.setClipToOutline(true);
         final ImageView iv = new ImageView(this);
         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -230,12 +254,13 @@ public class ServiceActivity extends Activity {
         Img.load(this, art, w, b -> { if (b != null) { iv.setImageBitmap(b); t.setVisibility(View.GONE); } });
         final View ring = new View(this);
         ring.setBackground(V.shape(0x00000000, 8, 0));
-        ((GradientDrawable) ring.getBackground()).setStroke(V.dp(1.5f), V.TEXT);
+        ((GradientDrawable) ring.getBackground()).setStroke(V.dp(1.5f), V.accent());
         ring.setAlpha(0f);
         card.addView(ring, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
         card.setContentDescription(it.title);
         card.setOnFocusChangeListener((v, has) -> {
-            v.animate().scaleX(has ? 1.06f : 1f).scaleY(has ? 1.06f : 1f).setDuration(160)
+            if (V.isLiquid()) Liquid.focus(v, has, 1.06f);
+            else v.animate().scaleX(has ? 1.06f : 1f).scaleY(has ? 1.06f : 1f).setDuration(160)
                     .setInterpolator(new DecelerateInterpolator()).start();
             ring.setAlpha(has ? 1f : 0f);
             if (has) onFocus.run();

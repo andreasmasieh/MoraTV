@@ -15,6 +15,8 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.HashMap;
 
 /** Tiny image loader: memory cache + disk cache, background threads, no libraries. */
 final class Img {
@@ -25,6 +27,7 @@ final class Img {
             (int) Math.min(20 * 1024, Runtime.getRuntime().maxMemory() / 1024 / 8)) {
         @Override protected int sizeOf(String k, Bitmap b) { return b.getByteCount() / 1024; }
     };
+    private static final HashMap<String, ArrayList<Cb>> pending = new HashMap<>();
 
     private Img() {}
 
@@ -47,12 +50,31 @@ final class Img {
 
     static void load(Context c, String uri, int reqW, Cb cb) {
         if (TextUtils.isEmpty(uri)) { cb.done(null); return; }
-        Bitmap hit = cached(uri, reqW);
+        final String key = uri + "@" + reqW;
+        Bitmap hit;
+        synchronized (pending) {
+            hit = mem.get(key);
+            if (hit == null) {
+                ArrayList<Cb> waiters = pending.get(key);
+                if (waiters != null) {
+                    waiters.add(cb);
+                    return;
+                }
+                waiters = new ArrayList<>();
+                waiters.add(cb);
+                pending.put(key, waiters);
+            }
+        }
         if (hit != null) { cb.done(hit); return; }
         final Context app = c.getApplicationContext();
         U.IO.execute(() -> {
             Bitmap b = loadSync(app, uri, reqW);
-            U.MAIN.post(() -> cb.done(b));
+            final ArrayList<Cb> waiters;
+            synchronized (pending) { waiters = pending.remove(key); }
+            if (waiters == null) return;
+            U.MAIN.post(() -> {
+                for (Cb waiter : waiters) waiter.done(b);
+            });
         });
     }
 

@@ -35,6 +35,7 @@ final class Icon extends View {
     void setType(int t) { type = t; invalidate(); }
     void setLevel(int l) { level = l; invalidate(); }
     void setColor(int c) { color = c; invalidate(); }
+    int color() { return color; }
 
     @Override protected void onDraw(Canvas c) {
         float sz = Math.min(getWidth(), getHeight());

@@ -31,8 +31,12 @@ public class AllAppsActivity extends Activity {
         prefs = U.prefs(this);
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(V.BG);
-        View glow = Ui.gradient(this, GradientDrawable.Orientation.BL_TR, U.alpha(V.accent(), 0.10f), 0x00000000, 0x00000000);
-        root.addView(glow, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
+        if (V.isGlass()) {
+            root.addView(new Aurora(this), new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
+        } else {
+            View glow = Ui.gradient(this, GradientDrawable.Orientation.BL_TR, U.alpha(V.accent(), 0.10f), 0x00000000, 0x00000000);
+            root.addView(glow, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
+        }
         ScrollView sv = new ScrollView(this);
         sv.setVerticalScrollBarEnabled(false);
         sv.setVerticalFadingEdgeEnabled(true);
@@ -45,10 +49,31 @@ public class AllAppsActivity extends Activity {
         root.addView(sv, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
         setContentView(root);
         V.fit(this, 1);
+        Glass.begin(this, this, null);
         U.IO.execute(() -> {
             final List<Apps.App> apps = Apps.load(getApplicationContext());
             U.MAIN.post(() -> build(apps));
         });
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        Glass.begin(this, this, null);
+    }
+
+    @Override protected void onStop() {
+        Glass.pause(this);
+        super.onStop();
+    }
+
+    @Override protected void onDestroy() {
+        Glass.end(this);
+        super.onDestroy();
+    }
+
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) {
+        Liquid.towards(e);
+        return super.dispatchKeyEvent(e);
     }
 
     private void build(List<Apps.App> apps) {
@@ -79,6 +104,7 @@ public class AllAppsActivity extends Activity {
                 LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(w, ht);
                 tp.rightMargin = i % per == per - 1 ? 0 : gap;
                 row.addView(t, tp);
+                if (V.isLiquid()) Liquid.emerge(t, i);
                 if (first == null) first = t;
             }
         }
@@ -90,13 +116,14 @@ public class AllAppsActivity extends Activity {
         t.setFocusable(true);
         t.setFocusableInTouchMode(true);
         V.round(t, 14);
+        if (V.isGlass()) V.ensurePanel(t, 14, 0x1F0F131B, U.alpha(V.TEXT, 0.08f), U.alpha(V.TEXT, 0.14f));
         if (a.banner != null) {
-            t.setBackgroundColor(0xFF1A1C22);
+            if (!V.isGlass()) t.setBackgroundColor(0xFF1A1C22);
             ImageView iv = V.image(this, ImageView.ScaleType.CENTER_CROP);
             iv.setImageDrawable(a.banner);
             t.addView(iv, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
         } else {
-            t.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            if (!V.isGlass()) t.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                     new int[] {U.mix(a.color, 0xFFFFFFFF, 0.1f), U.mix(a.color, 0xFF000000, 0.5f)}));
             ImageView iv = V.image(this, ImageView.ScaleType.FIT_CENTER);
             iv.setImageDrawable(a.icon);
@@ -109,13 +136,21 @@ public class AllAppsActivity extends Activity {
         }
         final View ring = new View(this);
         GradientDrawable g = V.shape(0, 14, 0);
-        g.setStroke(V.dp(2), V.TEXT);
+        g.setStroke(V.dp(2), V.accent());
         ring.setBackground(g);
         ring.setAlpha(0f);
         t.addView(ring, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
         t.setOnFocusChangeListener((v, has) -> {
-            v.animate().scaleX(has ? 1.06f : 1f).scaleY(has ? 1.06f : 1f).translationZ(has ? V.dpf(12) : 0)
-                    .setDuration(160).setInterpolator(new DecelerateInterpolator()).start();
+            if (V.isGlass()) {
+                Glass.Panel gp = V.panelOf(v);
+                if (gp != null) gp.setLit(has);
+            }
+            if (V.isLiquid()) {
+                Liquid.focus(v, has, 1.06f);
+            } else {
+                v.animate().scaleX(has ? 1.06f : 1f).scaleY(has ? 1.06f : 1f).translationZ(has ? V.dpf(12) : 0)
+                        .setDuration(160).setInterpolator(new DecelerateInterpolator()).start();
+            }
             ring.animate().alpha(has ? 1f : 0f).setDuration(140).start();
         });
         t.setOnClickListener(v -> Apps.launch(this, a));

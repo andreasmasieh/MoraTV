@@ -172,14 +172,43 @@ public class GuideActivity extends Activity {
         setMode(GRID);
     }
 
-    @Override protected void onResume() { super.onResume(); U.MAIN.post(tick); }
+    @Override protected void onStart() {
+        super.onStart();
+        Glass.begin(this, this, null);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        U.MAIN.post(tick);
+    }
     @Override protected void onPause() { super.onPause(); U.MAIN.removeCallbacks(tick); }
 
     @Override
     protected void onStop() {
+        Glass.pause(this);
         super.onStop();
         stopVideo();
         if (playing != null) prefs.edit().putString(P_LAST, playing.key()).apply();
+    }
+
+    @Override protected void onDestroy() {
+        Glass.end(this);
+        super.onDestroy();
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        Liquid.towards(e);
+        return super.dispatchKeyEvent(e);
+    }
+
+    private void focusRowBg(View v, boolean has) {
+        if (V.isGlass()) {
+            Glass.Panel gp = V.ensurePanel(v, 10, 0x2410141C, 0, 0);
+            if (gp != null) gp.setLit(has);
+            if (V.isLiquid()) Liquid.focus(v, has, 1.02f);
+        } else {
+            v.setBackground(has ? V.shape(V.accentTint(), 10, 0) : null);
+        }
     }
 
     @Override
@@ -194,6 +223,7 @@ public class GuideActivity extends Activity {
     private void build() {
         root = new FrameLayout(this);
         root.setBackgroundColor(0xFF07080B);
+        if (V.isGlass()) root.addView(new Aurora(this), new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
 
         videoBox = new FrameLayout(this);
@@ -328,7 +358,7 @@ public class GuideActivity extends Activity {
         drop.setPadding(V.dp(8), V.dp(8), V.dp(8), V.dp(8));
         dropScroll = new android.widget.ScrollView(this);
         dropScroll.setVerticalScrollBarEnabled(false);
-        dropScroll.setBackground(V.shape(0xF71A1C22, 14, 0));
+        V.ensurePanel(dropScroll, 14, 0x5213171F, 0xF71A1C22, 0);
         dropScroll.setElevation(V.dpf(12));
         dropScroll.addView(drop);
         dropScroll.setVisibility(View.GONE);
@@ -338,12 +368,13 @@ public class GuideActivity extends Activity {
         menu = new LinearLayout(this);
         menu.setOrientation(LinearLayout.VERTICAL);
         menu.setPadding(V.dp(10), V.dp(10), V.dp(10), V.dp(10));
-        menu.setBackground(V.shape(0xF2181A20, 16, 0));
+        V.ensurePanel(menu, 16, 0x5213171F, 0xF2181A20, 0);
         menu.setVisibility(View.GONE);
         root.addView(menu, new FrameLayout.LayoutParams(V.dp(300), -2, Gravity.CENTER));
 
         setMode(GRID);
         root.requestFocus();
+        Glass.begin(this, this, null);
     }
 
     private LinearLayout.LayoutParams lp(int w, int h, int l, int t, int r, int b) {
@@ -541,10 +572,16 @@ public class GuideActivity extends Activity {
         final TextView t = V.text(this, "", 12, 700, V.TEXT);
         t.setPadding(V.dp(14), V.dp(8), V.dp(14), V.dp(8));
         t.setFocusable(true);
-        t.setBackground(V.shape(0x1FFFFFFF, 18, 0));
+        V.ensurePanel(t, 18, 0x2A10131C, 0x1FFFFFFF, 0);
         t.setOnFocusChangeListener((v, has) -> {
-            t.setBackground(V.shape(has ? V.TEXT : 0x1FFFFFFF, 18, 0));
-            t.setTextColor(has ? V.INK : V.TEXT);
+            if (V.isGlass()) {
+                Glass.Panel gp = V.ensurePanel(t, 18, 0x2A10131C, 0x1FFFFFFF, 0);
+                if (gp != null) gp.setLit(has);
+                if (V.isLiquid()) Liquid.focus(t, has, 1.035f);
+            } else {
+                t.setBackground(V.shape(has ? V.accentTint() : 0x1FFFFFFF, 18, 0));
+            }
+            t.setTextColor(V.TEXT);
         });
         t.setOnClickListener(v -> openDrop(t));
         return t;
@@ -654,7 +691,7 @@ public class GuideActivity extends Activity {
             r.addView(n, new LinearLayout.LayoutParams(0, -2, 1f));
             final TextView c = V.text(this, String.valueOf(e.getValue()), 11, 600, 0x80FFFFFF);
             r.addView(c);
-            r.setOnFocusChangeListener((v, has) -> v.setBackground(has ? V.shape(0x29FFFFFF, 10, 0) : null));
+            r.setOnFocusChangeListener((v, has) -> focusRowBg(v, has));
             r.setOnClickListener(v -> {
                 if (isCat) { cat = e.getKey(); prefs.edit().putString(P_CAT + "_" + country, cat).apply(); }
                 else { lang = e.getKey(); prefs.edit().putString(P_LANG + "_" + country, lang).apply(); }
@@ -708,7 +745,7 @@ public class GuideActivity extends Activity {
             boolean on = e.getKey().equals(srcF);
             r.addView(V.text(this, (on ? "✓  " : "") + srcName(e.getKey()).replace("✓ ", ""), 13, 700, on ? V.accent() : V.TEXT), new LinearLayout.LayoutParams(0, -2, 1f));
             r.addView(V.text(this, String.valueOf(e.getValue()), 11, 600, 0x80FFFFFF));
-            r.setOnFocusChangeListener((v, has) -> v.setBackground(has ? V.shape(0x29FFFFFF, 10, 0) : null));
+            r.setOnFocusChangeListener((v, has) -> focusRowBg(v, has));
             r.setOnClickListener(v -> {
                 srcF = e.getKey();
                 prefs.edit().putString(P_SRC_F, srcF).apply();
@@ -739,7 +776,7 @@ public class GuideActivity extends Activity {
             n.setEllipsize(TextUtils.TruncateAt.END);
             r.addView(n, new LinearLayout.LayoutParams(0, -2, 1f));
             r.addView(V.text(this, c[2] + (Integer.parseInt(c[3]) > 0 ? "  ·  " + c[3] + " guide" : ""), 10.5f, 600, 0x80FFFFFF));
-            r.setOnFocusChangeListener((v, has) -> v.setBackground(has ? V.shape(0x29FFFFFF, 10, 0) : null));
+            r.setOnFocusChangeListener((v, has) -> focusRowBg(v, has));
             r.setOnClickListener(v -> {
                 closeDrop();
                 if (e.getKey().equals(country)) return;
@@ -799,7 +836,7 @@ public class GuideActivity extends Activity {
         TextView t = V.text(this, label, 13, 700, V.TEXT);
         t.setPadding(V.dp(12), V.dp(10), V.dp(12), V.dp(10));
         t.setFocusable(true);
-        t.setOnFocusChangeListener((v, has) -> v.setBackground(has ? V.shape(0x26FFFFFF, 10, 0) : null));
+        t.setOnFocusChangeListener((v, has) -> focusRowBg(v, has));
         t.setOnClickListener(v -> { closeMenu(); focusGrid(); r.run(); });
         menu.addView(t, new LinearLayout.LayoutParams(-1, -2));
     }
@@ -1300,21 +1337,21 @@ public class GuideActivity extends Activity {
                     boolean focused = isSel && p.s <= cursor && p.e > cursor;
                     boolean live = p.s <= n && p.e > n;
                     r.set(Math.max(x1, gx - V.dpf(8)) + V.dpf(2), y + V.dpf(2), x2 - V.dpf(2), y + rowH - V.dpf(2));
-                    fill.setColor(focused ? accent : live ? (overlay ? 0x29FFFFFF : 0x1FFFFFFF) : (overlay ? 0x14FFFFFF : 0x0DFFFFFF));
+                    fill.setColor(focused ? U.alpha(accent, 0.30f) : live ? (overlay ? 0x29FFFFFF : 0x1FFFFFFF) : (overlay ? 0x14FFFFFF : 0x0DFFFFFF));
                     cv.drawRoundRect(r, V.dpf(8), V.dpf(8), fill);
                     float tx = Math.max(x1, gx) + V.dpf(10), avail = x2 - V.dpf(10) - tx;
                     if (avail > V.dpf(14)) {
-                        txt.setColor(focused ? V.INK : (p.e <= n ? 0x73FFFFFF : 0xE6FFFFFF));
+                        txt.setColor(p.e <= n ? 0x73FFFFFF : 0xE6FFFFFF);
                         cv.drawText(TextUtils.ellipsize(p.t, txt, avail, TextUtils.TruncateAt.END).toString(), tx, y + rowH / 2 - V.dpf(1), txt);
-                        small.setColor(focused ? 0xB3000000 : 0x80FFFFFF);
+                        small.setColor(0x80FFFFFF);
                         cv.drawText(TextUtils.ellipsize(fmt(p.s) + " – " + fmt(p.e), small, avail, TextUtils.TruncateAt.END).toString(), tx, y + rowH / 2 + V.dpf(13), small);
                     }
                 }
                 if (!any) {
                     r.set(gx + V.dpf(2), y + V.dpf(2), W - padX - V.dpf(2), y + rowH - V.dpf(2));
-                    fill.setColor(isSel ? accent : (overlay ? 0x14FFFFFF : 0x0DFFFFFF));
+                    fill.setColor(isSel ? U.alpha(accent, 0.30f) : (overlay ? 0x14FFFFFF : 0x0DFFFFFF));
                     cv.drawRoundRect(r, V.dpf(8), V.dpf(8), fill);
-                    txt.setColor(isSel ? V.INK : 0x99FFFFFF);
+                    txt.setColor(0x99FFFFFF);
                     cv.drawText(c.guide ? c.name : c.name + "  ·  no TV guide", gx + V.dpf(12), y + rowH / 2 + V.dpf(4.5f), txt);
                 }
                 cv.restore();
