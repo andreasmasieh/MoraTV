@@ -20,7 +20,7 @@ rm -rf build && mkdir -p build/res build/classes build/dex
     --java build/gen --min-sdk-version 26 --target-sdk-version 35 --version-code "$VC" --version-name "$VN" --auto-add-overlay
 LAMBDA="$BT/core-lambda-stubs.jar"
 javac -nowarn -Xlint:-options -source 8 -target 8 -encoding UTF-8 -bootclasspath "$JAR" -classpath "$LAMBDA" \
-    -d build/classes $(find src build/gen -name '*.java')
+    -d build/classes $(find src ../liquid-glass/src/main/java build/gen -name '*.java')
 python strip_mp.py build/classes
 java -cp "$BT/lib/d8.jar" com.android.tools.r8.D8 --release --min-api 26 --lib "$JAR" --output build/dex $(find build/classes -name '*.class')
 cp build/base.apk build/unsigned.apk

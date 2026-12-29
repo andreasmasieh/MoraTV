@@ -18,7 +18,7 @@ New-Item -ItemType Directory -Force "build/dex" | Out-Null
 & "$BT\aapt2.exe" compile --dir res -o build/res/res.zip
 & "$BT\aapt2.exe" link -I "$JAR" -A assets --manifest AndroidManifest.xml -o build/base.apk build/res/res.zip --java build/gen --min-sdk-version 26 --target-sdk-version 35 --version-code $VC --version-name $VN --auto-add-overlay
 
-$javaFiles = Get-ChildItem -Recurse -Path src, build/gen -Filter "*.java" | Select-Object -ExpandProperty FullName
+$javaFiles = @(Get-ChildItem -Recurse -Path src, build/gen -Filter "*.java" | Select-Object -ExpandProperty FullName) + @(Get-ChildItem -Recurse -Path ../liquid-glass/src/main/java -Filter "*.java" | Select-Object -ExpandProperty FullName)
 $LAMBDA = "$BT\core-lambda-stubs.jar"
 
 javac -nowarn -Xlint:-options -source 8 -target 8 -encoding UTF-8 -bootclasspath "$JAR" -classpath "$LAMBDA" -d build/classes $javaFiles

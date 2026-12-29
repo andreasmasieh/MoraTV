@@ -4,19 +4,17 @@ import android.animation.ValueAnimator;
 import android.app.ActivityManager;
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
-import android.graphics.LinearGradient;
-import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
-import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.view.View;
 import android.view.animation.DecelerateInterpolator;
+
+import com.moratv.liquidglass.LiquidGlassDrawable;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -34,7 +32,7 @@ final class Glass {
 
     static final int BW = 192, BH = 108;
 
-    private static final Rect FROST_SMALL_BOUNDS = new Rect(0, 0, BW / 4, BH / 4);
+    private static final Rect FROST_SMALL_BOUNDS = new Rect(0, 0, BW / 2, BH / 2);
     private static final Rect BLUR_FULL_BOUNDS = new Rect(0, 0, BW, BH);
     // Cheap 12x7 fingerprint of the live scene, so we only invalidate panels when the backdrop moves.
     private static final Rect SAMPLE_BOUNDS = new Rect(0, 0, 12, 7);
@@ -56,16 +54,17 @@ final class Glass {
     private static final long LOW_MEMORY_LIMIT = 3L * 1024L * 1024L * 1024L;
     private static int synthBg = 0xFF17131F;
     private static int synthAccent = 0xFFC9B8FF;
-    // The frosted backdrop is sampled slowly; constantly re-blurring a drifting wallpaper makes
-    // every panel shimmer, which reads as the whole UI wiggling.
+    // Keep still backdrops slow; use a lighter live cadence on TVs with limited memory.
     private static final long CAPTURE_INTERVAL_MS = 1200L;
+    private static final int LIVE_REFRESH_INTERVAL_MS = 200;
+    private static final int LOW_MEMORY_LIVE_REFRESH_INTERVAL_MS = 280;
     private static long lastCaptureAt;
 
     private static final Runnable loop = new Runnable() {
         @Override public void run() {
             if (!running) return;
             update();
-            U.MAIN.postDelayed(this, periodMs);
+            U.MAIN.postDelayed(this, refreshIntervalMs());
         }
     };
 
@@ -91,13 +90,13 @@ final class Glass {
     }
 
     private static int refreshPeriod(Context c) {
-        if (c == null) return 220;
+        if (c == null) return 280;
         ActivityManager am = (ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
-        if (am == null) return 220;
+        if (am == null) return 280;
         ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
         am.getMemoryInfo(info);
         return am.isLowRamDevice() || (info.totalMem > 0 && info.totalMem <= LOW_MEMORY_LIMIT)
-                ? 280 : 220;
+                ? 350 : 280;
     }
 
     static void pause(Object o) {
@@ -144,18 +143,20 @@ final class Glass {
     }
 
     /** Slow down while nothing glassy is on screen (ambient mode). */
-    static void setPeriod(int ms) { periodMs = Math.max(160, ms); }
+    static void setPeriod(int ms) { periodMs = Math.max(200, ms); }
 
     static void update() {
         if (!enabled) return;
         long now = System.currentTimeMillis();
-        if (frostedSnapshot != null && now - lastCaptureAt < CAPTURE_INTERVAL_MS) return;
+        long interval = source instanceof ScenePlayer ? refreshIntervalMs() : CAPTURE_INTERVAL_MS;
+        if (frostedSnapshot != null && now - lastCaptureAt < interval) return;
         lastCaptureAt = now;
         if (work == null) {
             work = Bitmap.createBitmap(BW, BH, Bitmap.Config.ARGB_8888);
             workCanvas = new Canvas(work);
         }
         boolean ok = false;
+        long t0 = System.currentTimeMillis();
         if (source != null) {
             try {
                 ok = source.capture(work, workCanvas);
@@ -173,6 +174,14 @@ final class Glass {
             }
         }
         if (!ok) return;
+        long elapsed = System.currentTimeMillis() - t0;
+        if (elapsed > 16) {
+            // Adaptive backoff: if capture took longer than a frame budget, throttle refresh frequency
+            periodMs = Math.min(500, periodMs + 20);
+        } else if (periodMs > 280) {
+            periodMs = Math.max(280, periodMs - 5);
+        }
+
         if (source != null) {
             if (cached == null) {
                 cached = Bitmap.createBitmap(BW, BH, Bitmap.Config.ARGB_8888);
@@ -185,7 +194,12 @@ final class Glass {
         if (sceneChanged()) invalidateAll();
     }
 
-    /** Compare a tiny downsampled fingerprint; a still wallpaper should not repaint hundreds of panels. */
+    private static int refreshIntervalMs() {
+        if (!(source instanceof ScenePlayer)) return periodMs;
+        return periodMs > 240 ? LOW_MEMORY_LIVE_REFRESH_INTERVAL_MS : LIVE_REFRESH_INTERVAL_MS;
+    }
+
+    /** Compare a tiny downsampled fingerprint so unchanged stills do not repaint every panel. */
     private static boolean sceneChanged() {
         SAMPLE_CANVAS.drawBitmap(frostedSnapshot, null, SAMPLE_BOUNDS, BLUR_SCALE_PAINT);
         SAMPLE_BITMAP.getPixels(sampleNow, 0, 12, 0, 0, 12, 7);
@@ -202,13 +216,13 @@ final class Glass {
             delta += Math.abs((a >> 16 & 0xFF) - (b >> 16 & 0xFF));
             if (delta > 600) break;
         }
-        if (delta <= 600) return false;
+        if (delta == 0) return false;
         System.arraycopy(sampleNow, 0, sampleLast, 0, sampleNow.length);
         return true;
     }
 
     private static Bitmap updateFrostedSnapshot() {
-        if (frostedSmall == null) {
+        if (frostedSmall == null || frostedSmall.getWidth() != FROST_SMALL_BOUNDS.width()) {
             frostedSmall = Bitmap.createBitmap(FROST_SMALL_BOUNDS.width(), FROST_SMALL_BOUNDS.height(), Bitmap.Config.ARGB_8888);
             frostedSmallCanvas = new Canvas(frostedSmall);
             frostedSnapshot = Bitmap.createBitmap(BW, BH, Bitmap.Config.ARGB_8888);
@@ -253,35 +267,43 @@ final class Glass {
     /** Background drawable for a glass panel. Radius is in V dp units. */
     static final class Panel extends Drawable {
         private final View host;
-        private final float radius;
-        private int tint;
-        private int fallback;
+        private final LiquidGlassDrawable surface;
+        private int baseTint;
+        private int appliedTint;
         private float lit;
         private float litTarget;
         private ValueAnimator litAnim;
-
-        private final Paint backdropPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        private final Paint tintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        private final RectF rect = new RectF();
         private final RectF sourceRect = new RectF();
-        private final Matrix backdropMatrix = new Matrix();
         private final int[] loc = new int[2];
-        private Bitmap backdropBitmap;
-        private BitmapShader backdropShader;
+        private Bitmap lastBackdrop;
+        private int lastBackdropGeneration = -1;
 
         Panel(View host, float radiusDp, int tint, int fallbackColor) {
             this.host = host;
-            this.radius = V.dpf(radiusDp);
-            this.tint = tint;
-            this.fallback = fallbackColor;
-            rimPaint.setStyle(Paint.Style.STROKE);
+            this.baseTint = tint;
+            this.appliedTint = tint;
+            surface = new LiquidGlassDrawable(V.dpf(radiusDp));
+            surface.setTintColor(tint);
+            surface.setFallbackColor(fallbackColor);
+            surface.setRimWidth(Math.max(1f, V.dpf(1.2f)));
+            // Slightly calmer sheen/rim so panels don't glare on bright backdrops.
+            surface.setSheen(0.75f);
+            surface.setRim(0.70f);
             register(host);
         }
 
-        void setGlassTint(int t) { tint = t; invalidateSelf(); }
-        int glassTint() { return tint; }
+        void setGlassTint(int t) {
+            baseTint = t;
+            appliedTint = adaptTint(t, lastBackdrop, sourceRect);
+            surface.setTintColor(appliedTint);
+            invalidateSelf();
+        }
+        int glassTint() { return baseTint; }
+
+        void setEdgeColor(int color) {
+            surface.setEdgeColor(color);
+            invalidateSelf();
+        }
 
         /** 0 = glass, 1 = bright lit focus fill. */
         void setLit(boolean on) { animateLit(on ? 1f : 0f, 240); }
@@ -289,6 +311,7 @@ final class Glass {
         void setLit(float value) {
             if (litAnim != null) { litAnim.cancel(); litAnim = null; }
             lit = litTarget = Math.max(0f, Math.min(1f, value));
+            surface.setLit(lit);
             invalidateSelf();
         }
 
@@ -296,12 +319,18 @@ final class Glass {
             if (Math.abs(litTarget - target) < 0.001f && litAnim == null) return;
             litTarget = target;
             if (litAnim != null) litAnim.cancel();
-            if (!isVisible()) { lit = target; invalidateSelf(); return; }
+            if (!isVisible()) {
+                lit = target;
+                surface.setLit(lit);
+                invalidateSelf();
+                return;
+            }
             litAnim = ValueAnimator.ofFloat(lit, target);
             litAnim.setDuration(duration);
             litAnim.setInterpolator(new DecelerateInterpolator(1.6f));
             litAnim.addUpdateListener(a -> {
                 lit = (Float) a.getAnimatedValue();
+                surface.setLit(lit);
                 invalidateSelf();
             });
             litAnim.start();
@@ -309,55 +338,78 @@ final class Glass {
 
         @Override public void draw(Canvas c) {
             Rect b = getBounds();
-            rect.set(b);
-            if (rect.width() <= 0 || rect.height() <= 0) return;
-            float r = Math.min(radius, Math.min(rect.width(), rect.height()) / 2f);
+            if (b.isEmpty()) return;
             Bitmap bl = enabled ? frostedSnapshot : null;
-            if (bl != null) {
-                drawBackdrop(c, r, bl);
+            if (bl != null && !bl.isRecycled()) {
+                host.getLocationInWindow(loc);
+                float sx = bl.getWidth() / (float) Math.max(1, U.W);
+                float sy = bl.getHeight() / (float) Math.max(1, U.H);
+                sourceRect.set(loc[0] * sx, loc[1] * sy,
+                        (loc[0] + host.getWidth()) * sx, (loc[1] + host.getHeight()) * sy);
+                surface.setBackdrop(bl, sourceRect);
+                int generation = bl.getGenerationId();
+                if (lastBackdrop == bl && lastBackdropGeneration != generation) {
+                    surface.refreshBackdrop();
+                }
+                lastBackdrop = bl;
+                lastBackdropGeneration = generation;
+                int adapted = adaptTint(baseTint, bl, sourceRect);
+                if (adapted != appliedTint) {
+                    appliedTint = adapted;
+                    surface.setTintColor(appliedTint);
+                }
             } else {
-                tintPaint.setColor(fallback);
-                c.drawRoundRect(rect, r, r, tintPaint);
+                surface.setBackdrop(null);
+                lastBackdrop = null;
+                lastBackdropGeneration = -1;
+                if (appliedTint != baseTint) {
+                    appliedTint = baseTint;
+                    surface.setTintColor(appliedTint);
+                }
             }
-
-            int base = bl != null ? tint : fallback;
-            int frostFill = U.mix(base, U.alpha(0xFFFFFFFF, 0.38f), lit * 0.24f);
-            tintPaint.setColor(frostFill);
-            c.drawRoundRect(rect, r, r, tintPaint);
-
-            sheenPaint.setShader(new LinearGradient(rect.left, rect.top, rect.left, rect.bottom,
-                    new int[] {U.alpha(0xFFFFFFFF, 0.18f), U.alpha(0xFFFFFFFF, 0.05f), 0x08FFFFFF},
-                    new float[] {0f, 0.28f, 1f}, Shader.TileMode.CLAMP));
-            c.drawRoundRect(rect, r, r, sheenPaint);
-            sheenPaint.setShader(null);
-
-            rimPaint.setShader(null);
-            rimPaint.setColor(U.alpha(0xFFF9FCFF, 0.22f + 0.12f * lit));
-            float sw = Math.max(1f, V.dpf(1.2f));
-            rimPaint.setStrokeWidth(sw);
-            rect.inset(sw / 2f, sw / 2f);
-            c.drawRoundRect(rect, Math.max(0f, r - sw / 2f), Math.max(0f, r - sw / 2f), rimPaint);
-            rect.set(b);
+            surface.setBounds(b);
+            surface.draw(c);
         }
 
-        private void drawBackdrop(Canvas c, float r, Bitmap bl) {
-            host.getLocationInWindow(loc);
-            float sx = bl.getWidth() / (float) Math.max(1, U.W);
-            float sy = bl.getHeight() / (float) Math.max(1, U.H);
-            sourceRect.set(loc[0] * sx, loc[1] * sy,
-                    (loc[0] + host.getWidth()) * sx, (loc[1] + host.getHeight()) * sy);
-            if (backdropBitmap != bl) {
-                backdropBitmap = bl;
-                backdropShader = new BitmapShader(bl, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-                backdropPaint.setShader(backdropShader);
+        private static int adaptTint(int tint, Bitmap bl, RectF src) {
+            if (bl == null || bl.isRecycled() || src == null || src.isEmpty()) return tint;
+            try {
+                int l = Math.max(0, Math.min(bl.getWidth() - 1, (int) src.left));
+                int t = Math.max(0, Math.min(bl.getHeight() - 1, (int) src.top));
+                int r = Math.max(l + 1, Math.min(bl.getWidth(), (int) src.right));
+                int b = Math.max(t + 1, Math.min(bl.getHeight(), (int) src.bottom));
+                long lum = 0; int n = 0;
+                for (int y = 0; y < 3; y++) {
+                    int py = t + ((b - t - 1) * y) / 2;
+                    for (int x = 0; x < 3; x++) {
+                        int px = l + ((r - l - 1) * x) / 2;
+                        int c = bl.getPixel(px, py);
+                        lum += (int) (0.2126f * ((c >> 16) & 0xFF) + 0.7152f * ((c >> 8) & 0xFF) + 0.0722f * (c & 0xFF));
+                        n++;
+                    }
+                }
+                int avg = n == 0 ? 0 : (int) (lum / n);
+                // On bright backdrops, darken/strengthen tint so glass doesn't wash out.
+                if (avg <= 140) return tint;
+                float k = Math.min(1f, (avg - 140) / 115f); // 0 at 140, 1 at 255
+                int dark = U.mix(tint, 0xCC0A0D12, k * 0.55f);
+                // keep alpha controlled: increase opacity a bit on very bright scenes
+                int baseA = (tint >>> 24) & 0xFF;
+                int a = Math.min(210, baseA + (int) (k * 50));
+                return (dark & 0x00FFFFFF) | (a << 24);
+            } catch (Throwable ignored) {
+                return tint;
             }
-            backdropMatrix.setRectToRect(sourceRect, rect, Matrix.ScaleToFit.FILL);
-            backdropShader.setLocalMatrix(backdropMatrix);
-            c.drawRoundRect(rect, r, r, backdropPaint);
         }
 
-        @Override public void setAlpha(int alpha) {}
-        @Override public void setColorFilter(ColorFilter cf) {}
+        @Override public void setAlpha(int alpha) {
+            surface.setAlpha(alpha);
+            invalidateSelf();
+        }
+        @Override public void setColorFilter(ColorFilter cf) {
+            surface.setColorFilter(cf);
+            invalidateSelf();
+        }
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 }

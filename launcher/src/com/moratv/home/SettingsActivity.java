@@ -61,6 +61,7 @@ public class SettingsActivity extends Activity {
     private final List<Runnable> refreshers = new ArrayList<>();
     private File pendingUpdateApk;
     private int accent = 0xFFFFB36B;
+    private int toggleColor() { return V.accentOn ? accent : 0xFF34C759; }
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -166,6 +167,7 @@ public class SettingsActivity extends Activity {
                 new int[] {0, 1, 2, 3, 5}, new String[] {"Off", "1 second", "2 seconds", "3 seconds", "5 seconds"});
         choice("Streaming services player", "open_player", 0,
                 new int[] {0, 1}, new String[] {"Nuvio", "Stremio"});
+        toggle("Display title in addon poster", "Show title text over addon catalog posters", "addon_poster_title", true);
         buildContinueWatchList();
         action("Show hidden app in homepage", () -> hiddenCount() + " hidden", this::showHiddenAppsDialog);
 
@@ -254,10 +256,19 @@ public class SettingsActivity extends Activity {
     private AddonServer tmdbServer;
 
     private void buildAddonsSection() {
-        action("Install catalog addon", () -> {
+        action("Install addon", () -> {
             java.util.List<Addons.Addon> list = Addons.load(this);
-            return list.isEmpty() ? "Scan QR from phone to add manifest URL" : list.size() + " installed";
-        }, this::showAddonInstallDialog);
+            int catalogCount = 0;
+            for (Addons.Addon a : list) if (!a.posterSource) catalogCount++;
+            return catalogCount == 0 ? "Scan QR from phone to add manifest URL" : catalogCount + " installed";
+        }, () -> showAddonInstallDialog(false));
+
+        action("Install poster source addon", () -> {
+            java.util.List<Addons.Addon> list = Addons.load(this);
+            int posterCount = 0;
+            for (Addons.Addon a : list) if (a.posterSource) posterCount++;
+            return posterCount == 0 ? "Optional custom poster source" : posterCount + " installed";
+        }, () -> showAddonInstallDialog(true));
 
         for (final Addons.Addon addon : Addons.load(this)) {
             addonRow(addon);
@@ -284,7 +295,7 @@ public class SettingsActivity extends Activity {
         refreshHeader[0] = () -> {
             Addons.Addon fresh = Addons.find(SettingsActivity.this, addon.id);
             boolean on = (fresh != null ? fresh : addon).enabled;
-            track.setChecked(on, accent);
+            track.setChecked(on, toggleColor());
             arrow.setText(drop.getVisibility() == View.VISIBLE ? "▲" : "▼");
         };
         final Runnable toggleAddon = () -> {
@@ -353,7 +364,7 @@ public class SettingsActivity extends Activity {
         final TextView tv = U.text(this, label, 14, on ? 0xFFFFFFFF : 0x88FFFFFF, U.REG);
         row.addView(tv, new LinearLayout.LayoutParams(0, U.WRAP, 1f));
         Ui.SettingsToggle track = new Ui.SettingsToggle(this, false);
-        track.setChecked(on, accent);
+        track.setChecked(on, toggleColor());
         row.addView(track, U.llp(U.s(44), U.s(24), 16, 0, 0, 0));
         row.setOnFocusChangeListener((v, has) -> focusSimpleRow(v, has));
         row.setOnClickListener(v -> onClick.run());
@@ -363,7 +374,11 @@ public class SettingsActivity extends Activity {
     private void focusSimpleRow(View v, boolean has) {
         if (V.isGlass()) {
             Glass.Panel gp = V.ensurePanel(v, settingPillRadius(), 0x1F0F131B, 0x08FFFFFF, 0);
-            if (gp != null) gp.setLit(has);
+            if (gp != null) {
+                gp.setGlassTint(has ? V.accentTint() : V.glassTint());
+                gp.setEdgeColor(has ? V.accent() : 0x00000000);
+                gp.setLit(has);
+            }
         } else {
             v.setBackground(has ? U.round(V.accentTint(), 12) : U.round(0x08FFFFFF, 12));
         }
@@ -447,23 +462,26 @@ public class SettingsActivity extends Activity {
     private View addonDialog;
 
     private void showAddonInstallDialog() {
+        showAddonInstallDialog(false);
+    }
+
+    private void showAddonInstallDialog(final boolean posterSource) {
         if (addonDialog != null) return;
-        if (addonServer == null) {
-            addonServer = new AddonServer(getApplicationContext(), new AddonServer.Callback() {
-                @Override public void onInstalled(Addons.Addon addon) {
-                    Toast.makeText(SettingsActivity.this, "Installed: " + addon.name, Toast.LENGTH_LONG).show();
-                    updateHomeRowsForAddons();
-                    build();
-                    hideAddonInstallDialog();
-                }
-                @Override public void onError(String msg) {
-                    Toast.makeText(SettingsActivity.this, "Install failed: " + msg, Toast.LENGTH_LONG).show();
-                }
-            });
-        }
+        if (addonServer != null) { addonServer.stop(); addonServer = null; }
+        addonServer = new AddonServer(getApplicationContext(), posterSource, new AddonServer.Callback() {
+            @Override public void onInstalled(Addons.Addon addon) {
+                Toast.makeText(SettingsActivity.this, "Installed: " + addon.name, Toast.LENGTH_LONG).show();
+                updateHomeRowsForAddons();
+                build();
+                hideAddonInstallDialog();
+            }
+            @Override public void onError(String msg) {
+                Toast.makeText(SettingsActivity.this, "Install failed: " + msg, Toast.LENGTH_LONG).show();
+            }
+        });
         final String url = addonServer.start();
         if (url == null) { Toast.makeText(this, "Could not start local install server", Toast.LENGTH_LONG).show(); return; }
-        showQrDialog("Install catalog addon",
+        showQrDialog(posterSource ? "Install poster source addon" : "Install addon",
                 "Scan the QR with your phone, then paste the addon manifest URL on the page.",
                 "Local install URL",
                 "Waiting for addon install...",
@@ -645,16 +663,23 @@ public class SettingsActivity extends Activity {
         return row;
     }
 
-    private void focusStyle(final View row, final TextView value) {
-        row.setOnFocusChangeListener((v, has) -> {
-            if (V.isGlass()) {
-                Glass.Panel gp = V.ensurePanel(row, settingPillRadius(), 0x1F0F131B, 0x0DFFFFFF, 0);
-                if (gp != null) gp.setLit(has);
-                if (value != null) value.setTextColor(0xB3FFFFFF);
-            } else {
-                v.setBackground(has ? U.round(V.accentTint(), 14) : U.round(0x0DFFFFFF, 14));
+    private void applyFocusStyle(View row, TextView value, boolean has) {
+        if (V.isGlass()) {
+            Glass.Panel gp = V.ensurePanel(row, settingPillRadius(), 0x1F0F131B, 0x0DFFFFFF, 0);
+            if (gp != null) {
+                gp.setGlassTint(has ? V.accentTint() : V.glassTint());
+                gp.setEdgeColor(has ? V.accent() : 0x00000000);
+                gp.setLit(has);
             }
-        });
+        } else {
+            row.setBackground(has ? U.round(V.accentTint(), 14) : U.round(0x0DFFFFFF, 14));
+        }
+        if (value != null) value.setTextColor(has ? 0xFFFFFFFF : 0xB3FFFFFF);
+    }
+
+    private void focusStyle(final View row, final TextView value) {
+        row.setOnFocusChangeListener((v, has) -> applyFocusStyle(row, value, has));
+        applyFocusStyle(row, value, row.hasFocus());
     }
 
     private void choice(String title, final String key, final int def, final int[] values, final String[] labels) {
@@ -692,7 +717,7 @@ public class SettingsActivity extends Activity {
         row.addView(track, U.llp(U.s(44), U.s(24), 16, 0, 0, 0));
         final Runnable refresh = () -> {
             boolean on = prefs.getBoolean(key, def);
-            track.setChecked(on, accent);
+            track.setChecked(on, toggleColor());
         };
         refreshers.add(refresh);
         focusStyle(row, null);
@@ -704,9 +729,7 @@ public class SettingsActivity extends Activity {
                 Glass.refreshTint();
                 for (Runnable refresher : refreshers) refresher.run();
                 if (row.hasFocus()) {
-                    Glass.Panel panel = V.ensurePanel(row, settingPillRadius(), 0x1F0F131B, 0x08FFFFFF, 0);
-                    if (panel != null) panel.setLit(true);
-                    else row.setBackground(U.round(V.accentTint(), 14));
+                    applyFocusStyle(row, null, true);
                 }
             } else {
                 refresh.run();
@@ -1001,7 +1024,7 @@ public class SettingsActivity extends Activity {
 
         final Runnable refresh = () -> {
             boolean on = prefs.getBoolean(U.P_HERO_FILL, true);
-            track.setChecked(on, accent);
+            track.setChecked(on, toggleColor());
             boolean expanded = prefs.getBoolean("cw_expanded", true);
             boolean open = on && expanded;
             container.setVisibility(open ? View.VISIBLE : View.GONE);
@@ -1094,7 +1117,7 @@ public class SettingsActivity extends Activity {
 
         final Runnable refresh = () -> {
             boolean on = prefs.getBoolean(key, def);
-            track.setChecked(on, accent);
+            track.setChecked(on, toggleColor());
         };
         refreshers.add(refresh);
         focusStyle(row, null);

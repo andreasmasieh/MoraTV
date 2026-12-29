@@ -30,6 +30,7 @@ final class AddonServer {
 
     private static final String TAG = "MoraTVAddonServer";
     private final Context app;
+    private final boolean posterSource;
     private final Callback cb;
     private final TmdbCallback tmdbCb;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -39,12 +40,21 @@ final class AddonServer {
 
     AddonServer(Context c, Callback cb) {
         this.app = c.getApplicationContext();
+        this.posterSource = false;
+        this.cb = cb;
+        this.tmdbCb = null;
+    }
+
+    AddonServer(Context c, boolean posterSource, Callback cb) {
+        this.app = c.getApplicationContext();
+        this.posterSource = posterSource;
         this.cb = cb;
         this.tmdbCb = null;
     }
 
     AddonServer(Context c, TmdbCallback tmdbCb) {
         this.app = c.getApplicationContext();
+        this.posterSource = false;
         this.cb = null;
         this.tmdbCb = tmdbCb;
     }
@@ -136,7 +146,7 @@ final class AddonServer {
                 } else if ("POST".equalsIgnoreCase(method) && path.startsWith("/install")) {
                     String url = param(body, "url");
                     try {
-                        final Addons.Addon addon = Addons.installFromManifestUrl(app, url);
+                        final Addons.Addon addon = Addons.installFromManifestUrl(app, url, posterSource);
                         respond(sock, 200, page("Installed", "<p class='ok'>Installed: <b>" + esc(addon.name) + "</b></p><p>You can close this page and go back to your TV.</p>"));
                         main.post(() -> cb.onInstalled(addon));
                     } catch (Throwable t) {
@@ -145,7 +155,7 @@ final class AddonServer {
                         main.post(() -> cb.onError(msg));
                     }
                 } else {
-                    respond(sock, 200, page("Install addon", form()));
+                    respond(sock, 200, page(posterSource ? "Install poster source addon" : "Install addon", form(posterSource)));
                 }
             } catch (Throwable t) {
                 Log.w(TAG, "handle", t);
@@ -180,8 +190,9 @@ final class AddonServer {
         os.flush();
     }
 
-    private static String form() {
-        return "<p>Paste a Stremio/Nuvio catalog addon manifest URL (JSON).</p>"
+    private static String form(boolean posterSource) {
+        String desc = posterSource ? "Paste a Stremio poster source addon manifest URL (JSON)." : "Paste a Stremio/Nuvio catalog addon manifest URL (JSON).";
+        return "<p>" + desc + "</p>"
                 + "<form method='post' action='/install'>"
                 + "<input name='url' placeholder='https://example.com/manifest.json' autofocus />"
                 + "<button type='submit'>Install</button>"

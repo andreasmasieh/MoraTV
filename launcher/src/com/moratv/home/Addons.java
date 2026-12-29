@@ -50,6 +50,7 @@ final class Addons {
         String name;
         String id;
         boolean enabled = true;
+        boolean posterSource = false;
         final List<Catalog> catalogs = new ArrayList<Catalog>();
 
         String rowKey() { return "addon:" + id; }
@@ -75,6 +76,7 @@ final class Addons {
             try {
                 JSONObject o = new JSONObject();
                 o.put("url", url); o.put("name", name); o.put("id", id); o.put("enabled", enabled);
+                o.put("posterSource", posterSource);
                 JSONArray a = new JSONArray();
                 for (Catalog c : catalogs) a.put(c.toJson());
                 o.put("catalogs", a);
@@ -87,6 +89,7 @@ final class Addons {
             a.name = o.optString("name", a.url);
             a.id = o.optString("id", a.url);
             a.enabled = o.optBoolean("enabled", true);
+            a.posterSource = o.optBoolean("posterSource", false);
             JSONArray arr = o.optJSONArray("catalogs");
             if (arr != null) for (int i = 0; i < arr.length(); i++) {
                 JSONObject co = arr.optJSONObject(i);
@@ -123,6 +126,10 @@ final class Addons {
     }
 
     static Addon installFromManifestUrl(Context c, String manifestUrl) throws Exception {
+        return installFromManifestUrl(c, manifestUrl, false);
+    }
+
+    static Addon installFromManifestUrl(Context c, String manifestUrl, boolean posterSource) throws Exception {
         String url = normalize(manifestUrl);
         // A Stremio manifest is served from /manifest.json; the addon base path can be a 404.
         // Keep the normalized base for catalog routes, but fetch the canonical manifest URL.
@@ -135,6 +142,7 @@ final class Addons {
         a.id = m.optString("id", url);
         if (TextUtils.isEmpty(a.id)) a.id = url;
         a.enabled = true;
+        a.posterSource = posterSource;
         JSONArray cats = m.optJSONArray("catalogs");
         if (cats != null) {
             for (int i = 0; i < cats.length(); i++) {
@@ -150,7 +158,7 @@ final class Addons {
                 if (!TextUtils.isEmpty(cat.id)) a.catalogs.add(cat);
             }
         }
-        if (a.catalogs.isEmpty()) {
+        if (a.catalogs.isEmpty() && !posterSource) {
             Catalog cat = new Catalog(); cat.type = "movie"; cat.id = "top"; cat.name = "Top"; a.catalogs.add(cat);
         }
 
@@ -168,6 +176,101 @@ final class Addons {
         List<Addon> list = load(c);
         for (int i = list.size() - 1; i >= 0; i--) if (id.equals(list.get(i).id)) list.remove(i);
         save(c, list);
+    }
+
+    static List<Addon> posterSources(Context c) {
+        List<Addon> out = new ArrayList<Addon>();
+        for (Addon a : load(c)) if (a.enabled && a.posterSource) out.add(a);
+        return out;
+    }
+
+    /** Resolve poster art from installed poster-source addons. Returns null when none found. */
+    static String resolvePoster(Context c, ContinueWatchlist.Item it) {
+        if (it == null) return null;
+        List<Addon> sources = posterSources(c);
+        if (sources.isEmpty()) return null;
+        String type = it.type;
+        if (TextUtils.isEmpty(type)) type = "movie";
+        // Try common id forms.
+        ArrayList<String> ids = new ArrayList<String>();
+        if (!TextUtils.isEmpty(it.imdbId)) ids.add(it.imdbId);
+        if (it.tmdbId > 0) {
+            ids.add("tmdb:" + it.tmdbId);
+            ids.add(String.valueOf(it.tmdbId));
+        }
+        if (ids.isEmpty()) return null;
+        for (Addon src : sources) {
+            for (int i = 0; i < ids.size(); i++) {
+                String poster = fetchPosterUrl(c, src, type, ids.get(i));
+                if (!TextUtils.isEmpty(poster)) return poster;
+            }
+        }
+        return null;
+    }
+
+    private static String fetchPosterUrl(Context c, Addon src, String type, String id) {
+        // Pictorium-style poster source: /api/poster/{type}/{id}?u={user}&...
+        String pictorium = pictoriumPosterUrl(c, src, type, id);
+        if (!TextUtils.isEmpty(pictorium)) return pictorium;
+        return fetchMetaPoster(src, type, id);
+    }
+
+    private static String pictoriumPosterUrl(Context c, Addon src, String type, String id) {
+        try {
+            String base = normalize(src.url); // e.g. https://host/u/<userId>
+            int u = base.indexOf("/u/");
+            if (u < 0) return null;
+            String host = base.substring(0, u);
+            String user = base.substring(u + 3);
+            int slash = user.indexOf('/');
+            if (slash >= 0) user = user.substring(0, slash);
+            if (TextUtils.isEmpty(user)) return null;
+            String tmdbKey = U.prefs(c).getString("tmdb_key", "");
+            StringBuilder sb = new StringBuilder();
+            sb.append(host).append("/api/poster/").append(UriEncode.path(type)).append("/").append(UriEncode.path(id));
+            sb.append("?u=").append(UriEncode.path(user));
+            sb.append("&live=1&shape=poster");
+            if (!TextUtils.isEmpty(tmdbKey)) sb.append("&api_key=").append(UriEncode.path(tmdbKey));
+            // rv is a cache-buster in examples; omit if unknown.
+            return sb.toString();
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static String fetchMetaPoster(Addon src, String type, String id) {
+        try {
+            String body = get(normalize(src.url) + "/meta/" + type + "/" + UriEncode.path(id) + ".json");
+            if (body == null) return null;
+            JSONObject o = new JSONObject(body);
+            JSONObject meta = o.optJSONObject("meta");
+            if (meta == null) return null;
+            String poster = meta.optString("poster", null);
+            if (TextUtils.isEmpty(poster)) poster = meta.optString("thumbnail", null);
+            return TextUtils.isEmpty(poster) ? null : poster;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static final class UriEncode {
+        static String path(String s) {
+            if (s == null) return "";
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < s.length(); i++) {
+                char ch = s.charAt(i);
+                if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')
+                        || ch == '-' || ch == '_' || ch == '.' || ch == ':' ) {
+                    sb.append(ch);
+                } else {
+                    sb.append('%');
+                    String hex = Integer.toHexString(ch).toUpperCase();
+                    if (hex.length() == 1) sb.append('0');
+                    sb.append(hex);
+                }
+            }
+            return sb.toString();
+        }
     }
 
     static String normalize(String url) {

@@ -118,10 +118,10 @@ final class V {
     /** Translucent glass body colour driven by the Accent setting. */
     static int glassTint() {
         if (frosted) {
-            int base = U.mix(0xFFD6DEE4, accentOn ? themeAccent : 0xFFFFFFFF, 0.08f);
-            return U.alpha(base, 0.20f);
+            int base = U.mix(0xFF3A3F48, accentOn ? themeAccent : 0xFFD6DCE2, 0.06f);
+            return U.alpha(base, 0.42f);
         }
-        int base = U.alpha(U.mix(0xFF0D0F15, accentOn ? themeAccent : BG, 0.34f), 0.26f);
+        int base = U.alpha(U.mix(0xFF090C12, accentOn ? themeAccent : BG, 0.30f), 0.38f);
         return base;
     }
 
@@ -265,7 +265,11 @@ final class V {
     static void stylePill(ViewGroup p, boolean focused, float radiusDp, Runnable extra) {
         if (isGlass()) {
             Glass.Panel gp = ensurePanel(p, radiusDp, 0x2A10131C, GLASS, LINE);
-            if (gp != null) gp.setLit(focused);
+            if (gp != null) {
+                gp.setGlassTint(focused ? accentTint() : glassTint());
+                gp.setEdgeColor(focused ? accent() : 0x00000000);
+                gp.setLit(focused);
+            }
             tint(p, TEXT);
             p.animate().scaleX(focused ? 1.03f : 1f).scaleY(focused ? 1.03f : 1f)
                     .setDuration(160).setInterpolator(new DecelerateInterpolator()).start();

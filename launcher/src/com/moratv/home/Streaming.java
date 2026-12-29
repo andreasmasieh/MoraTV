@@ -124,7 +124,10 @@ final class Streaming {
         return ALL[0];
     }
 
-    static String tmdbKey(Context c) { return U.prefs(c).getString("tmdb_key", ""); }
+    static String tmdbKey(Context c) {
+        String k = U.prefs(c).getString("tmdb_key", "");
+        return TextUtils.isEmpty(k) ? "106e0fba482b5f0bf93beb96fa94ba46" : k;
+    }
 
     /** Services we can show titles for right now. */
     static boolean canBrowse(Context c, Service s) {
@@ -235,7 +238,8 @@ final class Streaming {
         if (it == null) return false;
         boolean needYear = TextUtils.isEmpty(it.year);
         boolean needGenre = TextUtils.isEmpty(it.genre);
-        if (!needYear && !needGenre) return false;
+        boolean needId = it.tmdbId <= 0;
+        if (!needYear && !needGenre && !needId) return false;
         String k = tmdbKey(c);
         if (TextUtils.isEmpty(k) || TextUtils.isEmpty(it.title)) return false;
         boolean changed = false;
@@ -317,6 +321,11 @@ final class Streaming {
                 }
             }
         }
+        if (id <= 0) {
+            tmdbFillMeta(c, it);
+            id = it.tmdbId;
+            isSeries = "series".equals(it.type);
+        }
         if (id <= 0) return out;
         JSONArray videos = cachedGet(c, "https://api.themoviedb.org/3/" + (isSeries ? "tv" : "movie") + "/" + id
                 + "/videos?api_key=" + k, "results");
@@ -328,11 +337,11 @@ final class Streaming {
             if (!"YouTube".equalsIgnoreCase(v.optString("site"))) continue;
             String key = v.optString("key", "").trim();
             if (TextUtils.isEmpty(key) || out.contains(key)) continue;
-            String type = v.optString("type", "");
+            String type = v.optString("type", "").toLowerCase(java.util.Locale.ROOT);
             boolean official = v.optBoolean("official", false);
-            if ("Trailer".equalsIgnoreCase(type)) {
+            if (type.contains("trailer")) {
                 if (official) s4.add(key); else s3.add(key);
-            } else if ("Teaser".equalsIgnoreCase(type)) {
+            } else if (type.contains("teaser")) {
                 s2.add(key);
             } else {
                 s1.add(key);

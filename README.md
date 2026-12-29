@@ -67,6 +67,8 @@ GitHub Actions builds it on every change (Releases → latest). Locally: `launch
 
 `launcher/kit.keystore` is a public signing key so everyone's builds can update each other. Only install APKs from this repo or ones you built yourself.
 
+The standalone [`liquid-glass`](liquid-glass/README.md) renderer is included in the launcher build. The combined launcher is distributed under GPL-3.0-only; see [`launcher/LICENSE`](launcher/LICENSE). The license text is packaged in [`launcher/assets/licenses/GPL-3.0.txt`](launcher/assets/licenses/GPL-3.0.txt). Other repository content remains under the root MIT license unless a file or subproject states otherwise.
+
 ## Credits
 
 - Channel data: [iptv-org](https://github.com/iptv-org), [Free-TV/IPTV](https://github.com/Free-TV/IPTV), [AdeelWajid/iptv_validated_list](https://github.com/AdeelWajid/iptv_validated_list), Samsung TV Plus / Pluto TV / Roku listings via [i.mjh.nz](https://github.com/matthuisman/i.mjh.nz).

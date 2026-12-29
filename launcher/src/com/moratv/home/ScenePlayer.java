@@ -6,8 +6,12 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.media.MediaPlayer;
+import android.os.Build;
 import android.util.Log;
+import android.view.PixelCopy;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.animation.DecelerateInterpolator;
@@ -34,6 +38,11 @@ final class ScenePlayer extends FrameLayout implements SurfaceHolder.Callback, G
 
     private final SurfaceView surface;
     private final ImageView poster;
+    private final Paint capturePaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
+    private final RectF captureRect = new RectF();
+    private Bitmap frameA, frameB, copiedFrame;
+    private boolean copyPending;
+    private int sceneGeneration;
     private MediaPlayer mp;
     private boolean surfaceReady, started, shown;
     private List<Scene> list = new ArrayList<>();
@@ -132,6 +141,8 @@ final class ScenePlayer extends FrameLayout implements SurfaceHolder.Callback, G
     private void show(int i, boolean transition) {
         if (!started || list.isEmpty()) return;
         final Scene s = list.get(i);
+        copiedFrame = null;
+        sceneGeneration++;
         if (listener != null) listener.onScene(s, i, list.size());
         Bitmap pb = loadPoster(s);
         if (pb != null) poster.setImageBitmap(pb);
@@ -253,5 +264,52 @@ final class ScenePlayer extends FrameLayout implements SurfaceHolder.Callback, G
         poster.setAlpha(1f);
     }
 
-    @Override public boolean capture(Bitmap dst, Canvas canvas) { return false; }
+    @Override public boolean capture(Bitmap dst, Canvas canvas) {
+        if (getWidth() == 0 || getHeight() == 0) return false;
+        canvas.drawColor(Color.BLACK);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && surfaceReady && shown
+                && surface.getHolder().getSurface().isValid()) {
+            requestFrameCopy(dst.getWidth(), dst.getHeight());
+        }
+
+        float sx = dst.getWidth() / (float) getWidth();
+        float sy = dst.getHeight() / (float) getHeight();
+        if (copiedFrame != null && !copiedFrame.isRecycled()) {
+            float left = surface.getX() * sx;
+            float top = surface.getY() * sy;
+            captureRect.set(left, top,
+                    left + surface.getWidth() * sx, top + surface.getHeight() * sy);
+            canvas.drawBitmap(copiedFrame, null, captureRect, capturePaint);
+        }
+
+        float posterAlpha = copiedFrame == null ? 1f : poster.getAlpha();
+        if (poster.getDrawable() != null && posterAlpha > 0f) {
+            captureRect.set(poster.getX() * sx, poster.getY() * sy,
+                    (poster.getX() + poster.getWidth()) * sx,
+                    (poster.getY() + poster.getHeight()) * sy);
+            int save = canvas.saveLayerAlpha(captureRect, Math.round(posterAlpha * 255f));
+            canvas.translate(poster.getX() * sx, poster.getY() * sy);
+            canvas.scale(sx, sy);
+            poster.draw(canvas);
+            canvas.restoreToCount(save);
+        }
+        return copiedFrame != null || poster.getDrawable() != null;
+    }
+
+    private void requestFrameCopy(int width, int height) {
+        if (copyPending) return;
+        if (frameA == null || frameA.getWidth() != width || frameA.getHeight() != height) {
+            frameA = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+            frameB = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+            copiedFrame = null;
+        }
+        Bitmap target = copiedFrame == frameA ? frameB : frameA;
+        int generation = sceneGeneration;
+        copyPending = true;
+        PixelCopy.request(surface, target, result -> {
+            copyPending = false;
+            if (result == PixelCopy.SUCCESS && generation == sceneGeneration) copiedFrame = target;
+        }, U.MAIN);
+    }
 }
