@@ -12,6 +12,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,6 +46,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.moratv.glass.GenTvGlassPanel
+import com.moratv.glass.GenTvPillRow
+import com.moratv.glass.GlassStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -152,7 +157,7 @@ private fun SettingsScreen(
     val panelBg = remember(accentId, accentTick) {
         if (V.isGlass) {
             val base = Color(0xFF1A1D24)
-            androidx.compose.ui.graphics.lerp(base, accent, 0.18f).copy(alpha = 0.40f)
+            androidx.compose.ui.graphics.lerp(base, accent, 0.14f).copy(alpha = 0.82f)
         } else {
             Color(U.alpha(U.mix(V.BG, 0xFFFFFFFF.toInt(), 0.1f), 0.95f))
         }
@@ -201,23 +206,23 @@ private fun SettingsScreen(
                 )
         )
 
-        // Right-side drawer panel matching the old Java SettingsActivity.
-        val panelShape = RoundedCornerShape(20.dp)
-        Box(
-            Modifier
+        // Right-side drawer panel rendered as a Gen TV glass slab.
+        GenTvGlassPanel(
+            backdrop = null,
+            radius = 20.dp,
+            style = GlassStyle(
+                tint = panelBg,
+                edge = Color.Transparent,
+                focusedEdge = Color.Transparent,
+                blurRadius = 30.dp,
+                refraction = if (V.isLiquid) 0.045f else 0f,
+                depth = if (V.isLiquid) 28.dp else 0.dp,
+            ),
+            modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .padding(top = 12.dp, bottom = 12.dp, end = 18.dp)
                 .width(440.dp)
-                .fillMaxHeight()
-                .clip(panelShape)
-                .background(panelBg, panelShape)
-                .border(
-                    1.dp,
-                    if (V.isGlass) Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.22f))
-                    ) else Brush.linearGradient(listOf(GLASS_LINE, GLASS_LINE)),
-                    panelShape
-                )
+                .fillMaxHeight(),
         ) {
             Column(
                 Modifier
@@ -819,6 +824,16 @@ private fun SettingsScreen(
     }
 }
 
+private fun lerpColor(a: Color, b: Color, t: Float): Color {
+    val f = t.coerceIn(0f, 1f)
+    return Color(
+        red = a.red + (b.red - a.red) * f,
+        green = a.green + (b.green - a.green) * f,
+        blue = a.blue + (b.blue - a.blue) * f,
+        alpha = a.alpha + (b.alpha - a.alpha) * f,
+    )
+}
+
 private fun themeLabel(id: String): String = V.UI_THEMES.firstOrNull { it[0] == id }?.getOrNull(1) ?: id
 private fun accentLabel(id: String): String = V.ACCENTS.firstOrNull { it[0] == id }?.getOrNull(1) ?: id
 private fun edgeLabel(v: Int) = when (v) { 48 -> "Small"; 64 -> "Medium"; 80 -> "Large"; 96 -> "Extra large"; else -> "$v" }
@@ -852,61 +867,19 @@ private fun SectionHeaderRow(title: String, iconType: Int, accent: Color) {
 private fun ChoiceSettingRow(
     title: String,
     value: String,
-    accent: Color,
+    @Suppress("UNUSED_PARAMETER") accent: Color,
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
     onStep: (Int) -> Unit,
 ) {
-    var focused by remember { mutableStateOf(false) }
-    val activeFocus = enabled && focused
-    val shape = RoundedCornerShape(14.dp)
-    val bg = if (activeFocus) accent.copy(alpha = 0.25f) else Color(0x0DFFFFFF)
-    val border = if (activeFocus) accent else Color.Transparent
-    Row(
-        modifier
-            .fillMaxWidth()
-            .padding(bottom = 7.dp)
-            .then(
-                if (enabled) {
-                    Modifier
-                        .clip(shape)
-                        .onFocusChanged { focused = it.isFocused }
-                        .onPreviewKeyEvent { e ->
-                            val native = e.nativeKeyEvent
-                            if (native.action == KeyEvent.ACTION_DOWN) {
-                                when (native.keyCode) {
-                                    KeyEvent.KEYCODE_DPAD_LEFT -> { onStep(-1); true }
-                                    KeyEvent.KEYCODE_DPAD_RIGHT -> { onStep(1); true }
-                                    else -> false
-                                }
-                            } else false
-                        }
-                        .background(bg, shape)
-                        .border(1.5.dp, border, shape)
-                        .clickable { onStep(1) }
-                } else {
-                    Modifier
-                        .clip(shape)
-                        .background(bg, shape)
-                        .border(1.5.dp, border, shape)
-                }
-            )
-            .padding(horizontal = 15.dp, vertical = 11.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, color = if (enabled) Color.White else Color(0x66FFFFFF), fontSize = 13.sp, fontWeight = FontWeight.Medium)
-        Text(
-            if (activeFocus) "‹  $value  ›" else value,
-            color = when {
-                !enabled -> Color(0x55FFFFFF)
-                activeFocus -> Color.White
-                else -> Color(0xB3FFFFFF)
-            },
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-        )
-    }
+    GenTvPillRow(
+        title = title,
+        value = value,
+        enabled = enabled,
+        stepper = true,
+        onStep = onStep,
+        modifier = modifier.padding(bottom = 7.dp),
+    )
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -958,18 +931,33 @@ private fun ReorderableToggleSettingRow(
 ) {
     var focused by remember { mutableStateOf(false) }
     val longPressHandled = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(50)
+    val focus by animateFloatAsState(
+        targetValue = if (focused && !isReordering) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 430f),
+        label = "settingRowFocus",
+    )
 
     val highlightColor = Color(0xFFF2C94C)
+    val ink = when {
+        isReordering -> highlightColor
+        else -> lerpColor(Color.White, Color(0xFF0B0C0E), focus)
+    }
+    val softInk = when {
+        isReordering -> highlightColor.copy(alpha = 0.85f)
+        else -> lerpColor(Color(0x99FFFFFF), Color(0x990B0C0E), focus)
+    }
+    val iconInk = when {
+        isReordering -> highlightColor
+        else -> lerpColor(Color(0x88FFFFFF), Color(0xCC0B0C0E), focus)
+    }
     val bg = when {
         isReordering && focused -> highlightColor.copy(alpha = 0.35f)
         isReordering -> highlightColor.copy(alpha = 0.20f)
-        focused -> accent.copy(alpha = 0.25f)
-        else -> Color(0x0DFFFFFF)
+        else -> lerpColor(Color(0x14FFFFFF), Color.White, focus * 0.94f)
     }
     val border = when {
         isReordering -> highlightColor
-        focused -> accent
         else -> Color.Transparent
     }
 
@@ -1040,13 +1028,13 @@ private fun ReorderableToggleSettingRow(
                 }
                 false
             }
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 18.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leadingIcon != null) {
             IconGlyph(
                 leadingIcon,
-                if (isReordering) highlightColor else if (focused) Color.White else Color(0x88FFFFFF),
+                iconInk,
                 Modifier.size(16.dp)
             )
             Spacer(Modifier.width(10.dp))
@@ -1054,7 +1042,7 @@ private fun ReorderableToggleSettingRow(
         Column(Modifier.weight(1f)) {
             Text(
                 title,
-                color = if (isReordering) highlightColor else Color.White,
+                color = ink,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
@@ -1065,14 +1053,18 @@ private fun ReorderableToggleSettingRow(
                 Spacer(Modifier.height(3.dp))
                 Text(
                     subText,
-                    color = if (isReordering) highlightColor.copy(alpha = 0.85f) else Color(0x99FFFFFF),
+                    color = softInk,
                     fontSize = 10.sp,
                     lineHeight = 13.sp
                 )
             }
         }
         Spacer(Modifier.width(12.dp))
-        SettingsToggleSwitch(checked = checked, onColor = toggleColor, offColor = offToggleColor)
+        SettingsToggleSwitch(
+            checked = checked,
+            onColor = toggleColor,
+            offColor = lerpColor(offToggleColor, Color(0x33000000), focus),
+        )
     }
 }
 
@@ -1099,58 +1091,37 @@ private fun ActionSettingRow(
     title: String,
     subtitle: String? = null,
     value: String,
-    accent: Color,
+    @Suppress("UNUSED_PARAMETER") accent: Color,
     onClick: () -> Unit,
 ) {
-    var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(14.dp)
-    val bg = if (focused) accent.copy(alpha = 0.25f) else Color(0x0DFFFFFF)
-    val border = if (focused) accent else Color.Transparent
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(bottom = 7.dp)
-            .clip(shape)
-            .onFocusChanged { focused = it.isFocused }
-            .background(bg, shape)
-            .border(1.5.dp, border, shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 15.dp, vertical = 11.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            if (!subtitle.isNullOrEmpty()) {
-                Spacer(Modifier.height(3.dp))
-                Text(subtitle, color = Color(0x99FFFFFF), fontSize = 10.sp)
-            }
-        }
-        if (value.isNotEmpty()) {
-            Spacer(Modifier.width(10.dp))
-            Text(
-                value,
-                color = if (focused) Color.White else Color(0xB3FFFFFF),
-                fontSize = 11.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 180.dp),
-            )
-        }
-    }
+    GenTvPillRow(
+        title = title,
+        subtitle = subtitle,
+        value = value,
+        chevron = value.isEmpty(),
+        modifier = Modifier.padding(bottom = 7.dp),
+        onClick = onClick,
+    )
 }
 
 @Composable
-private fun DeleteChip(accent: Color, onClick: () -> Unit) {
+private fun DeleteChip(
+    @Suppress("UNUSED_PARAMETER") accent: Color,
+    onClick: () -> Unit,
+) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(50)
+    val fill by animateColorAsState(
+        targetValue = if (focused) Color(0xFFD3261D) else Color(0x55A03333),
+        label = "deleteChipFill",
+    )
     Box(
         Modifier
             .onFocusChanged { focused = it.isFocused }
-            .background(if (focused) Color(0xCCA03333) else Color(0x55A03333), shape)
-            .border(1.5.dp, if (focused) accent else Color.Transparent, shape)
+            .background(fill, shape)
+            .border(1.5.dp, if (focused) Color.White.copy(alpha = 0.55f) else Color.Transparent, shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text("Delete", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)

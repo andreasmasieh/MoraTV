@@ -46,8 +46,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import android.view.KeyEvent as AKeyEvent
 import android.widget.ImageView
+import com.moratv.glass.GenTvGlassPanel
+import com.moratv.glass.GenTvGlassTile
 import com.moratv.glass.GlassStyle
-import com.moratv.glass.GlassSurface
 import com.moratv.glass.GlowingRimGlassCard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -221,7 +222,6 @@ internal fun ContinueTile(
         if (s.isNullOrEmpty() && item.pkg != null) s = Apps.label(context.applicationContext, item.pkg)
         s ?: "Movie"
     }
-    val pillShape = RoundedCornerShape(27.dp)
     val accent = Color(state.accent)
     val mod = Modifier
         .height(54.dp)
@@ -231,11 +231,11 @@ internal fun ContinueTile(
         .dpadLongPress(onLongClick)
         .combinedClickable(onClick = onClick, onLongClick = onLongClick)
 
-    GlassSurface(
+    GenTvGlassPanel(
         backdrop = backdrop,
-        focused = focused,
+        radius = 27.dp,
         style = state.style(27),
-        shape = pillShape,
+        focused = focused,
         modifier = mod,
     ) {
         Row(Modifier.fillMaxHeight().padding(start = 6.dp, end = 17.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -395,10 +395,12 @@ internal fun AppTile(
         .dpadLongPress(onLongClick)
         .combinedClickable(onClick = onClick, onLongClick = onLongClick)
 
-    GlassSurface(
+    GenTvGlassTile(
         backdrop = backdrop,
         focused = focused,
+        radius = 12.dp,
         style = state.style(12),
+        showEdge = false,
         modifier = mod,
     ) {
         Box(Modifier.fillMaxSize()) {
@@ -430,7 +432,6 @@ internal fun AllAppsTile(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(12.dp)
     val mod = Modifier
         .size(width = 112.dp, height = 63.dp)
         .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
@@ -482,7 +483,14 @@ internal fun AddonPosterTile(
         .onFocusChanged { if (it.isFocused) onFocus() }
         .clickable(onClick = onClick)
 
-    GlassSurface(backdrop, focused = focused, style = state.style(6, 0.9f), modifier = mod) {
+    GenTvGlassTile(
+        backdrop = backdrop,
+        focused = focused,
+        radius = 6.dp,
+        style = state.style(6, 0.9f),
+        showEdge = false,
+        modifier = mod,
+    ) {
         Box(Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp))) {
             if (!resolved.isNullOrEmpty() || !fallback.isNullOrEmpty()) {
                 AsyncBmp(resolved, 160, "w342", modifier = Modifier.fillMaxSize(), fallbackUrl = fallback)

@@ -37,6 +37,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -110,12 +111,16 @@ fun GenTvGlassPanel(
             brightness = 0.04f,
         )
     }
-    val edgeBrush = Brush.linearGradient(
-        colors = listOf(
-            genWhite(0.22f + 0.40f * focus),
-            genWhite(0.06f + 0.12f * focus),
+    val edgeBrush = if (style != null) {
+        SolidColor(lerpColor(style.edge, style.focusedEdge, focus))
+    } else {
+        Brush.linearGradient(
+            colors = listOf(
+                genWhite(0.22f + 0.40f * focus),
+                genWhite(0.06f + 0.12f * focus),
+            )
         )
-    )
+    }
     val gleam = Brush.linearGradient(
         colors = listOf(
             genWhite((if (light) 0.45f else 0.14f) + 0.06f * focus),
@@ -137,10 +142,15 @@ fun GenTvGlassPanel(
                     .glassBackdropLayer(backdrop = backdrop, position = position, style = glassStyle, focus = focus)
             )
         } else {
+            val fallback = if (style == null) {
+                if (light) Color(0xF2F1F2F5) else Color(0xE61A1C20)
+            } else {
+                glassStyle.tint
+            }
             Box(
                 Modifier
                     .matchParentSize()
-                    .background(if (light) Color(0xF2F1F2F5) else Color(0xE61A1C20))
+                    .background(fallback)
             )
         }
         Box(Modifier.matchParentSize().background(gleam))
@@ -197,6 +207,7 @@ fun GenTvGlassTile(
             genWhite(0.06f + 0.12f * focus),
         )
     )
+    val focusRingColor = style?.focusedEdge
 
     Box(
         modifier
@@ -245,6 +256,13 @@ fun GenTvGlassTile(
         }
         if (showEdge) {
             Box(Modifier.matchParentSize().border(1.5.dp, edge, shape))
+        }
+        if (focusRingColor != null && focusRingColor.alpha > 0f && focus > 0.02f) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .border(2.dp, focusRingColor.copy(alpha = focusRingColor.alpha * focus), shape)
+            )
         }
         if (focusStyle == GenTvFocusStyle.RING && focus > 0.02f) {
             Box(
