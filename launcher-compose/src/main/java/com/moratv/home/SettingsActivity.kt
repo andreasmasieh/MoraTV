@@ -47,7 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.moratv.glass.GenTvGlassPanel
-import com.moratv.glass.GenTvPillRow
+import com.moratv.glass.GlassSurface
 import com.moratv.glass.GlassStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -720,46 +720,33 @@ private fun SettingsScreen(
                 Spacer(Modifier.height(16.dp))
             }
         }
-        if (V.isFrosted()) {
-            GenTvGlassPanel(
-                backdrop = null,
-                radius = 20.dp,
-                style = GlassStyle(
-                    tint = panelBg,
-                    edge = Color.Transparent,
-                    focusedEdge = Color.Transparent,
-                    blurRadius = 30.dp,
-                    refraction = if (V.isLiquid) 0.045f else 0f,
-                    depth = if (V.isLiquid) 28.dp else 0.dp,
-                ),
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(top = 12.dp, bottom = 12.dp, end = 18.dp)
-                    .width(440.dp)
-                    .fillMaxHeight(),
-            ) {
-                panelColumn()
-            }
+        val panelModifier = Modifier
+            .align(Alignment.CenterEnd)
+            .padding(top = 12.dp, bottom = 12.dp, end = 18.dp)
+            .width(440.dp)
+            .fillMaxHeight()
+        val panelShape = RoundedCornerShape(20.dp)
+        val panelStyle = if (V.isFrosted()) {
+            GlassStyle(
+                tint = panelBg,
+                edge = Color.Transparent,
+                focusedEdge = Color.Transparent,
+                blurRadius = 30.dp,
+                refraction = 0f,
+                depth = 0.dp,
+            )
         } else {
-            val panelShape = RoundedCornerShape(20.dp)
-            Box(
-                Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(top = 12.dp, bottom = 12.dp, end = 18.dp)
-                    .width(440.dp)
-                    .fillMaxHeight()
-                    .clip(panelShape)
-                    .background(panelBg, panelShape)
-                    .border(
-                        1.dp,
-                        if (V.isGlass) Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.22f))
-                        ) else Brush.linearGradient(listOf(GLASS_LINE, GLASS_LINE)),
-                        panelShape
-                    )
-            ) {
-                panelColumn()
-            }
+            themeGlassStyle(20.dp, accent).copy(tint = panelBg)
+        }
+        val classicBorder = if (V.isGlass) {
+            Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.22f))
+            )
+        } else {
+            Brush.linearGradient(listOf(GLASS_LINE, GLASS_LINE))
+        }
+        SettingsPanelSurface(panelModifier, panelShape, panelStyle, classicBorder) {
+            panelColumn()
         }
 
         if (showHiddenApps) {
@@ -866,6 +853,88 @@ private fun homeEffectName(v: Int) = when (v) { 1 -> "Snow"; 2 -> "Rain"; 3 -> "
 private fun secondsLabel(v: Int) = if (v >= 60) "1 minute" else "$v seconds"
 
 @Composable
+private fun SettingsPanelSurface(
+    modifier: Modifier,
+    shape: RoundedCornerShape,
+    style: GlassStyle,
+    classicBorder: Brush,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    when {
+        V.isFrosted() -> GenTvGlassPanel(
+            backdrop = null,
+            radius = 20.dp,
+            style = style,
+            modifier = modifier,
+            content = content,
+        )
+        V.isLiquid -> GlassSurface(
+            backdrop = null,
+            style = style,
+            shape = shape,
+            modifier = modifier,
+            content = content,
+        )
+        else -> Box(
+            modifier
+                .clip(shape)
+                .background(style.tint, shape)
+                .border(1.dp, classicBorder, shape),
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun SettingsRowSurface(
+    modifier: Modifier,
+    focused: Boolean,
+    accent: Color,
+    shape: RoundedCornerShape,
+    classicFill: Color,
+    classicBorder: Color,
+    radius: androidx.compose.ui.unit.Dp = 14.dp,
+    liquidTint: Color? = null,
+    content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
+) {
+    if (V.isFrosted()) {
+        GenTvGlassPanel(
+            backdrop = null,
+            modifier = modifier,
+            radius = radius,
+            focused = focused,
+            lit = if (focused) 1f else 0f,
+            style = themeGlassStyle(radius, accent).copy(
+                tint = classicFill,
+                edge = Color.Transparent,
+                focusedEdge = Color.Transparent,
+            ),
+            showEdge = false,
+            content = content,
+        )
+    } else if (V.isLiquid) {
+        GlassSurface(
+            backdrop = null,
+            modifier = modifier,
+            style = themeGlassStyle(radius, accent).let { style ->
+                style.copy(tint = liquidTint ?: style.tint)
+            },
+            focused = focused,
+            shape = shape,
+            content = content,
+        )
+    } else {
+        Box(
+            modifier
+                .clip(shape)
+                .background(classicFill, shape)
+                .border(1.5.dp, classicBorder, shape),
+            content = content,
+        )
+    }
+}
+
+@Composable
 private fun SectionHeaderRow(title: String, iconType: Int, accent: Color) {
     Spacer(Modifier.height(16.dp))
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 2.dp, bottom = 7.dp)) {
@@ -897,59 +966,53 @@ private fun ChoiceSettingRow(
     modifier: Modifier = Modifier,
     onStep: (Int) -> Unit,
 ) {
-    if (V.isFrosted()) {
-        GenTvPillRow(
-            title = title,
-            value = value,
-            enabled = enabled,
-            stepper = true,
-            onStep = onStep,
-            modifier = modifier.padding(bottom = 7.dp),
-        )
-    } else {
-        var focused by remember { mutableStateOf(false) }
-        val activeFocus = enabled && focused
-        val shape = RoundedCornerShape(14.dp)
-        val bg = if (activeFocus) accent.copy(alpha = 0.25f) else Color(0x0DFFFFFF)
-        val border = if (activeFocus) accent else Color.Transparent
-        Row(
-            modifier
-                .fillMaxWidth()
-                .padding(bottom = 7.dp)
-                .then(
-                    if (enabled) {
-                        Modifier
-                            .clip(shape)
-                            .onFocusChanged { focused = it.isFocused }
-                            .onPreviewKeyEvent { e ->
-                                val native = e.nativeKeyEvent
-                                if (native.action == KeyEvent.ACTION_DOWN) {
-                                    when (native.keyCode) {
-                                        KeyEvent.KEYCODE_DPAD_LEFT -> { onStep(-1); true }
-                                        KeyEvent.KEYCODE_DPAD_RIGHT -> { onStep(1); true }
-                                        else -> false
-                                    }
-                                } else false
+    var focused by remember { mutableStateOf(false) }
+    val activeFocus = enabled && focused
+    val frostedFocus = V.isFrosted() && activeFocus
+    val shape = if (V.isFrosted()) RoundedCornerShape(50) else RoundedCornerShape(14.dp)
+    val bg = if (activeFocus) accent.copy(alpha = 0.25f) else Color(0x0DFFFFFF)
+    val border = if (activeFocus) accent else Color.Transparent
+    val rowModifier = modifier
+        .fillMaxWidth()
+        .padding(bottom = 7.dp)
+        .then(
+            if (enabled) {
+                Modifier
+                    .onFocusChanged { focused = it.isFocused }
+                    .onPreviewKeyEvent { e ->
+                        val native = e.nativeKeyEvent
+                        if (native.action == KeyEvent.ACTION_DOWN) {
+                            when (native.keyCode) {
+                                KeyEvent.KEYCODE_DPAD_LEFT -> { onStep(-1); true }
+                                KeyEvent.KEYCODE_DPAD_RIGHT -> { onStep(1); true }
+                                else -> false
                             }
-                            .background(bg, shape)
-                            .border(1.5.dp, border, shape)
-                            .clickable { onStep(1) }
-                    } else {
-                        Modifier
-                            .clip(shape)
-                            .background(bg, shape)
-                            .border(1.5.dp, border, shape)
+                        } else false
                     }
-                )
-                .padding(horizontal = 15.dp, vertical = 11.dp),
+                    .clickable { onStep(1) }
+            } else Modifier
+        )
+    SettingsRowSurface(rowModifier, activeFocus, accent, shape, bg, border) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 11.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(title, color = if (enabled) Color.White else Color(0x66FFFFFF), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(
+                title,
+                color = when {
+                    !enabled -> Color(0x66FFFFFF)
+                    frostedFocus -> Color(0xFF0B0C0E)
+                    else -> Color.White
+                },
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+            )
             Text(
                 if (activeFocus) "‹  $value  ›" else value,
                 color = when {
                     !enabled -> Color(0x55FFFFFF)
+                    frostedFocus -> Color(0xFF0B0C0E)
                     activeFocus -> Color.White
                     else -> Color(0xB3FFFFFF)
                 },
@@ -1010,6 +1073,7 @@ private fun ReorderableToggleSettingRow(
     var focused by remember { mutableStateOf(false) }
     val longPressHandled = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     val shape = RoundedCornerShape(50)
+    val liquid = V.isLiquid
     val focus by animateFloatAsState(
         targetValue = if (focused && !isReordering) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 430f),
@@ -1019,19 +1083,23 @@ private fun ReorderableToggleSettingRow(
     val highlightColor = Color(0xFFF2C94C)
     val ink = when {
         isReordering -> highlightColor
+        liquid -> Color.White
         else -> lerpColor(Color.White, Color(0xFF0B0C0E), focus)
     }
     val softInk = when {
         isReordering -> highlightColor.copy(alpha = 0.85f)
+        liquid -> Color(0xCCFFFFFF)
         else -> lerpColor(Color(0x99FFFFFF), Color(0x990B0C0E), focus)
     }
     val iconInk = when {
         isReordering -> highlightColor
+        liquid -> Color(0xCCFFFFFF)
         else -> lerpColor(Color(0x88FFFFFF), Color(0xCC0B0C0E), focus)
     }
     val bg = when {
         isReordering && focused -> highlightColor.copy(alpha = 0.35f)
         isReordering -> highlightColor.copy(alpha = 0.20f)
+        liquid -> Color(0x1FFFFFFF)
         else -> lerpColor(Color(0x14FFFFFF), Color.White, focus * 0.94f)
     }
     val border = when {
@@ -1058,91 +1126,99 @@ private fun ReorderableToggleSettingRow(
         Modifier.clickable(onClick = onToggle)
     }
 
-    Row(
-        modifier
-            .fillMaxWidth()
-            .padding(bottom = bottomPad)
-            .clip(shape)
-            .onFocusChanged { focused = it.isFocused }
-            .background(bg, shape)
-            .border(1.5.dp, border, shape)
-            .then(clickModifier)
-            .onPreviewKeyEvent { keyEvent ->
-                val native = keyEvent.nativeKeyEvent
-                val code = native.keyCode
-                val isCenter = code == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
-                        code == android.view.KeyEvent.KEYCODE_ENTER ||
-                        code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+    val rowModifier = modifier
+        .fillMaxWidth()
+        .padding(bottom = bottomPad)
+        .onFocusChanged { focused = it.isFocused }
+        .then(clickModifier)
+        .onPreviewKeyEvent { keyEvent ->
+            val native = keyEvent.nativeKeyEvent
+            val code = native.keyCode
+            val isCenter = code == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
+                    code == android.view.KeyEvent.KEYCODE_ENTER ||
+                    code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
 
-                if (native.action == android.view.KeyEvent.ACTION_DOWN) {
-                    if (isReordering) {
-                        when (code) {
-                            android.view.KeyEvent.KEYCODE_DPAD_UP -> {
-                                onMoveUp?.invoke()
-                                return@onPreviewKeyEvent true
-                            }
-                            android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {
-                                onMoveDown?.invoke()
-                                return@onPreviewKeyEvent true
-                            }
-                            android.view.KeyEvent.KEYCODE_BACK, android.view.KeyEvent.KEYCODE_ESCAPE -> {
-                                onToggleReorder?.invoke()
-                                return@onPreviewKeyEvent true
-                            }
+            if (native.action == android.view.KeyEvent.ACTION_DOWN) {
+                if (isReordering) {
+                    when (code) {
+                        android.view.KeyEvent.KEYCODE_DPAD_UP -> {
+                            onMoveUp?.invoke()
+                            return@onPreviewKeyEvent true
                         }
-                    }
-                    if (isCenter && onToggleReorder != null) {
-                        if (native.isLongPress || native.repeatCount >= 1) {
-                            if (longPressHandled.compareAndSet(false, true)) {
-                                onToggleReorder()
-                            }
+                        android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {
+                            onMoveDown?.invoke()
+                            return@onPreviewKeyEvent true
+                        }
+                        android.view.KeyEvent.KEYCODE_BACK, android.view.KeyEvent.KEYCODE_ESCAPE -> {
+                            onToggleReorder?.invoke()
                             return@onPreviewKeyEvent true
                         }
                     }
-                } else if (native.action == android.view.KeyEvent.ACTION_UP && isCenter) {
-                    if (longPressHandled.getAndSet(false)) {
+                }
+                if (isCenter && onToggleReorder != null) {
+                    if (native.isLongPress || native.repeatCount >= 1) {
+                        if (longPressHandled.compareAndSet(false, true)) {
+                            onToggleReorder()
+                        }
                         return@onPreviewKeyEvent true
                     }
                 }
-                false
+            } else if (native.action == android.view.KeyEvent.ACTION_UP && isCenter) {
+                if (longPressHandled.getAndSet(false)) {
+                    return@onPreviewKeyEvent true
+                }
             }
-            .padding(horizontal = 18.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            false
+        }
+    SettingsRowSurface(
+        modifier = rowModifier,
+        focused = focused,
+        accent = accent,
+        shape = shape,
+        classicFill = bg,
+        classicBorder = border,
+        radius = 50.dp,
+        liquidTint = if (isReordering) highlightColor.copy(alpha = 0.22f) else null,
     ) {
-        if (leadingIcon != null) {
-            IconGlyph(
-                leadingIcon,
-                iconInk,
-                Modifier.size(16.dp)
-            )
-            Spacer(Modifier.width(10.dp))
-        }
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                color = ink,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            val subText = if (isReordering) "Up/Down to move · OK to place" else subtitle
-            if (!subText.isNullOrEmpty()) {
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    subText,
-                    color = softInk,
-                    fontSize = 10.sp,
-                    lineHeight = 13.sp
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (leadingIcon != null) {
+                IconGlyph(
+                    leadingIcon,
+                    iconInk,
+                    Modifier.size(16.dp)
                 )
+                Spacer(Modifier.width(10.dp))
             }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    color = ink,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val subText = if (isReordering) "Up/Down to move · OK to place" else subtitle
+                if (!subText.isNullOrEmpty()) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        subText,
+                        color = softInk,
+                        fontSize = 10.sp,
+                        lineHeight = 13.sp
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            SettingsToggleSwitch(
+                checked = checked,
+                onColor = toggleColor,
+                offColor = lerpColor(offToggleColor, Color(0x33000000), focus),
+            )
         }
-        Spacer(Modifier.width(12.dp))
-        SettingsToggleSwitch(
-            checked = checked,
-            onColor = toggleColor,
-            offColor = lerpColor(offToggleColor, Color(0x33000000), focus),
-        )
     }
 }
 
@@ -1172,49 +1248,58 @@ private fun ActionSettingRow(
     accent: Color,
     onClick: () -> Unit,
 ) {
-    if (V.isFrosted()) {
-        GenTvPillRow(
-            title = title,
-            subtitle = subtitle,
-            value = value,
-            chevron = value.isEmpty(),
-            modifier = Modifier.padding(bottom = 7.dp),
-            onClick = onClick,
-        )
-    } else {
-        var focused by remember { mutableStateOf(false) }
-        val shape = RoundedCornerShape(14.dp)
-        val bg = if (focused) accent.copy(alpha = 0.25f) else Color(0x0DFFFFFF)
-        val border = if (focused) accent else Color.Transparent
+    var focused by remember { mutableStateOf(false) }
+    val frostedFocus = V.isFrosted() && focused
+    val shape = if (V.isFrosted()) RoundedCornerShape(50) else RoundedCornerShape(14.dp)
+    val bg = if (focused) accent.copy(alpha = 0.25f) else Color(0x0DFFFFFF)
+    val border = if (focused) accent else Color.Transparent
+    val rowModifier = Modifier
+        .fillMaxWidth()
+        .padding(bottom = 7.dp)
+        .onFocusChanged { focused = it.isFocused }
+        .clickable(onClick = onClick)
+    SettingsRowSurface(rowModifier, focused, accent, shape, bg, border) {
         Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(bottom = 7.dp)
-                .clip(shape)
-                .onFocusChanged { focused = it.isFocused }
-                .background(bg, shape)
-                .border(1.5.dp, border, shape)
-                .clickable(onClick = onClick)
-                .padding(horizontal = 15.dp, vertical = 11.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 11.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    title,
+                    color = if (frostedFocus) Color(0xFF0B0C0E) else Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                )
                 if (!subtitle.isNullOrEmpty()) {
                     Spacer(Modifier.height(3.dp))
-                    Text(subtitle, color = Color(0x99FFFFFF), fontSize = 10.sp)
+                    Text(
+                        subtitle,
+                        color = if (frostedFocus) Color(0x990B0C0E) else Color(0x99FFFFFF),
+                        fontSize = 10.sp,
+                    )
                 }
             }
             if (value.isNotEmpty()) {
                 Spacer(Modifier.width(10.dp))
                 Text(
                     value,
-                    color = if (focused) Color.White else Color(0xB3FFFFFF),
+                    color = when {
+                        frostedFocus -> Color(0x990B0C0E)
+                        focused -> Color.White
+                        else -> Color(0xB3FFFFFF)
+                    },
                     fontSize = 11.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(max = 180.dp),
+                )
+            } else {
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    "›",
+                    color = if (frostedFocus) Color(0x990B0C0E) else Color(0x99FFFFFF),
+                    fontSize = 18.sp,
                 )
             }
         }

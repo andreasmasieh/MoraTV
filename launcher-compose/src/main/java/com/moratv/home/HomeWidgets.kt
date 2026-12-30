@@ -83,12 +83,15 @@ internal val GLASS_LINE: Color
 
 /** Dark, legible glass style so light hero artwork never washes out text or tiles. */
 internal fun HomeState.style(radius: Int = 16, dark: Float = 0.78f): GlassStyle =
+    themeGlassStyle(radius.dp, Color(accent), dark)
+
+internal fun themeGlassStyle(radius: Dp, accent: Color, dark: Float = 0.78f): GlassStyle =
     when {
         V.isLiquid -> GlassStyle(
-            cornerRadius = radius.dp,
+            cornerRadius = radius,
             tint = Color(0xFFC4D0E3).copy(alpha = 0.16f),
             edge = Color(0x22FFFFFF),
-            focusedEdge = Color(accent),
+            focusedEdge = accent,
             blurRadius = 36.dp,
             refraction = 0.055f,
             depth = 34.dp,
@@ -97,10 +100,10 @@ internal fun HomeState.style(radius: Int = 16, dark: Float = 0.78f): GlassStyle 
             brightness = 0.04f,
         )
         V.isGlass -> GlassStyle(
-            cornerRadius = radius.dp,
+            cornerRadius = radius,
             tint = Color(0xFFC4D0E3).copy(alpha = 0.16f),
             edge = Color(0x22FFFFFF),
-            focusedEdge = Color(accent),
+            focusedEdge = accent,
             blurRadius = 36.dp,
             refraction = 0f,
             depth = 0.dp,
@@ -109,10 +112,10 @@ internal fun HomeState.style(radius: Int = 16, dark: Float = 0.78f): GlassStyle 
             brightness = 0.01f,
         )
         else -> GlassStyle(
-            cornerRadius = radius.dp,
+            cornerRadius = radius,
             tint = Color(0xFF1B1E28).copy(alpha = dark),
             edge = Color(0x2EFFFFFF),
-            focusedEdge = Color(accent),
+            focusedEdge = accent,
             blurRadius = 26.dp,
             refraction = 0.01f,
         )
@@ -237,6 +240,7 @@ internal fun ContinueTile(
         focused = focused,
         shape = pillShape,
         modifier = mod,
+        flatClassic = true,
     ) {
         Row(Modifier.fillMaxHeight().padding(start = 6.dp, end = 17.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(width = 74.dp, height = 42.dp).clip(RoundedCornerShape(21.dp)).background(Color(0x1AFFFFFF))) {

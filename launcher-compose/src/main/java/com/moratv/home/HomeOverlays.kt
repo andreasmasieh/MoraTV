@@ -133,6 +133,7 @@ private fun TopPill(
         style = state.style(radius),
         shape = shape,
         modifier = mod,
+        flatClassic = true,
     ) {
         Row(
             modifier = Modifier.fillMaxHeight().padding(start = startPad, end = endPad),
@@ -165,6 +166,7 @@ private fun RoundIcon(
         style = state.style(15),
         shape = CircleShape,
         modifier = mod,
+        flatClassic = true,
     ) {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -187,10 +189,11 @@ internal fun ShortcutPanel(backdrop: GraphicsLayer, state: HomeState, firstFocus
             style = state.style(22, 0.55f),
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = top, end = edge)
+                .padding(top = top, end = edge, bottom = 10.dp)
                 .width(440.dp)
+                .fillMaxHeight()
         ) {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 16.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text(DateFormat.format("EEE, MMM d", Date()).toString(), color = DIM, fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -210,23 +213,14 @@ internal fun ShortcutPanel(backdrop: GraphicsLayer, state: HomeState, firstFocus
                 val rows = listOf(
                     Triple(Icon.PICTURE, "Screensaver", "Ambient mode") to { state.launchScreensaver() },
                     Triple(Icon.WIFI, "Wi-Fi", state.wifiLabel) to { state.openSetting(Settings.ACTION_WIFI_SETTINGS) },
-                    Triple(Icon.INPUT, "Google Home", "Home preview") to { state.openHdmi() },
-                    Triple(Icon.ACCESS, "Accessibility", "System access") to { state.openSetting(Settings.ACTION_ACCESSIBILITY_SETTINGS) },
-                    Triple(Icon.SOUND, "Audio output", "External Device") to { state.openSetting(Settings.ACTION_SOUND_SETTINGS) },
-                    Triple(Icon.BLUETOOTH, "Bluetooth", "Devices & remotes") to { state.openSetting(Settings.ACTION_BLUETOOTH_SETTINGS) },
-                    Triple(Icon.BELL, "Notifications", "App alerts") to { state.openSetting("android.settings.APP_NOTIFICATION_SETTINGS") },
-                    Triple(Icon.SLIDERS, "MoraTV", "Customise launcher") to {
-                        state.showPanel = false
-                        state.activity.startActivity(Intent(state.activity, SettingsActivity::class.java))
-                    }
                 )
-                for (i in rows.indices step 2) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
-                        ShortcutTile(backdrop, state, rows[i].first, rows[i].second)
-                        ShortcutTile(backdrop, state, rows[i + 1].first, rows[i + 1].second)
-                    }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                ) {
+                    ShortcutTile(backdrop, state, rows[0].first, rows[0].second)
+                    ShortcutTile(backdrop, state, rows[1].first, rows[1].second)
                 }
-                Text(state.footnote, color = MUTED, fontSize = 10.sp, modifier = Modifier.padding(top = 10.dp))
             }
         }
     }
@@ -254,6 +248,7 @@ private fun HeaderAction(
             style = state.style(18),
             shape = CircleShape,
             modifier = Modifier.size(36.dp),
+            flatClassic = true,
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 IconGlyph(icon, TEXT, Modifier.size(20.dp))
@@ -273,7 +268,7 @@ private fun ShortcutTile(
 ) {
     var focused by remember { mutableStateOf(false) }
     val mod = Modifier
-        .heightIn(min = 62.dp)
+        .fillMaxHeight()
         .width(195.dp)
         .onFocusChanged { focused = it.isFocused }
         .clickable { state.showPanel = false; action() }
@@ -282,7 +277,7 @@ private fun ShortcutTile(
         GenTvPillRow(
             title = info.second,
             subtitle = info.third,
-            modifier = Modifier.width(195.dp).heightIn(min = 62.dp),
+            modifier = Modifier.width(195.dp).fillMaxHeight(),
             leadingIcon = { ink, _ -> IconGlyph(info.first, ink, Modifier.size(22.dp)) },
             onClick = { state.showPanel = false; action() },
         )
@@ -293,6 +288,7 @@ private fun ShortcutTile(
             style = state.style(16),
             focused = focused,
             modifier = mod,
+            flatClassic = true,
         ) {
             Row(
                 Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp),

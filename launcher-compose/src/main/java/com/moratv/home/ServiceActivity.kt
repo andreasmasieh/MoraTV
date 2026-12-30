@@ -28,8 +28,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.moratv.glass.GlassBackdrop
-import com.moratv.glass.GlassStyle
-import com.moratv.glass.GlassSurface
 import com.moratv.glass.rememberGlassBackdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -81,7 +79,7 @@ private fun ServiceScreen(key: String, onBack: () -> Unit) {
         }
         Column(Modifier.fillMaxSize().padding(start = 56.dp, end = 56.dp, top = 40.dp, bottom = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                GlassSurface(backdrop, focused = focused == "back", style = GlassStyle(cornerRadius = 14.dp),
+                GenTvOrSurface(backdrop, radius = 14.dp, focused = focused == "back", style = themeGlassStyle(14.dp, Color(V.accent())),
                     modifier = Modifier.onFocusChanged { if (it.isFocused) focused = "back" }.clickable { onBack() }) {
                     Text("Back", color = Color.White, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
                 }
@@ -94,7 +92,7 @@ private fun ServiceScreen(key: String, onBack: () -> Unit) {
             Spacer(Modifier.height(20.dp))
             val h = hero
             if (h != null) {
-                GlassSurface(backdrop, focused = focused == "hero", style = GlassStyle(cornerRadius = 16.dp, tint = Color(0x55323640)),
+                GenTvOrSurface(backdrop, radius = 16.dp, focused = focused == "hero", style = themeGlassStyle(16.dp, Color(V.accent())).copy(tint = Color(0x55323640)),
                     modifier = Modifier.fillMaxWidth().height(120.dp).onFocusChanged { if (it.isFocused) focused = "hero" }.clickable { ContinueWatchlist.open(context, h) }) {
                     Row(Modifier.fillMaxSize().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -139,7 +137,7 @@ private fun ServiceScreen(key: String, onBack: () -> Unit) {
 @Composable
 private fun ServicePosterTile(backdrop: androidx.compose.ui.graphics.layer.GraphicsLayer, item: ContinueWatchlist.Item, focused: Boolean, onFocus: () -> Unit, onClick: () -> Unit) {
     val art = item.posterTall ?: item.poster ?: item.thumb
-    GlassSurface(backdrop, focused = focused, style = GlassStyle(cornerRadius = 10.dp, tint = Color(0x5530343C)),
+    GenTvOrTile(backdrop, radius = 10.dp, focused = focused, style = themeGlassStyle(10.dp, Color(V.accent())).copy(tint = Color(0x5530343C)),
         modifier = Modifier.size(width = 110.dp, height = 165.dp).onFocusChanged { if (it.isFocused) onFocus() }.clickable(onClick = onClick)) {
         Box(Modifier.fillMaxSize()) {
             AsyncBmp(art, 220)
