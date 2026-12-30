@@ -12,7 +12,7 @@ import javax.net.ssl.SSLSocketFactory
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
 
-internal object Http {
+object Http {
     @Volatile
     private var TRUST_ALL_SF: SSLSocketFactory? = null
 
@@ -38,7 +38,7 @@ internal object Http {
     }
 
     @Throws(Exception::class)
-    fun get(url: String): String {
+    @JvmStatic fun get(url: String): String {
         val con = URL(url).openConnection() as HttpURLConnection
         try {
             if (con is HttpsURLConnection) trustAll(con)

@@ -27,7 +27,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** Tiny image loader: memory cache + disk cache, background threads, no libraries. */
-internal object Img {
+object Img {
     private const val TAG = "MoraTVImg"
     private val mem = object : LruCache<String, Bitmap>(
         min(12 * 1024, (Runtime.getRuntime().maxMemory() / 1024 / 8).toInt())
@@ -57,10 +57,10 @@ internal object Img {
         mem.evictAll()
     }
 
-    fun cached(uri: String?, reqW: Int): Bitmap? =
+    @JvmStatic fun cached(uri: String?, reqW: Int): Bitmap? =
         if (uri == null) null else mem.get("$uri@$reqW")
 
-    fun load(c: Context, uri: String?, reqW: Int, cb: Cb) {
+    @JvmStatic fun load(c: Context, uri: String?, reqW: Int, cb: Cb) {
         if (uri.isNullOrEmpty()) {
             cb.done(null)
             return
@@ -217,7 +217,7 @@ internal object Img {
         }
     }
 
-    internal fun interface Cb {
+    fun interface Cb {
         fun done(b: Bitmap?)
     }
 }

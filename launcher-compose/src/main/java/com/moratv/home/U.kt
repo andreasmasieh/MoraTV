@@ -22,13 +22,13 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** Small helpers shared by the whole launcher. Sizes are written in "design units" on a 1280x720 board. */
-internal object U {
+object U {
     var k: Float = 1.5f
     var W: Int = 1920
     var H: Int = 1080
 
-    val MAIN: Handler = Handler(Looper.getMainLooper())
-    val IO: ExecutorService = Executors.newFixedThreadPool(3)
+    @JvmField val MAIN: Handler = Handler(Looper.getMainLooper())
+    @JvmField val IO: ExecutorService = Executors.newFixedThreadPool(3)
 
     val THIN: Typeface? = Typeface.create("sans-serif-thin", Typeface.NORMAL)
     val LIGHT: Typeface? = Typeface.create("sans-serif-light", Typeface.NORMAL)
@@ -63,7 +63,7 @@ internal object U {
     const val WRAP: Int = FrameLayout.LayoutParams.WRAP_CONTENT
     const val MATCH: Int = FrameLayout.LayoutParams.MATCH_PARENT
 
-    fun init(a: Activity) {
+    @JvmStatic fun init(a: Activity) {
         val dm = DisplayMetrics()
         @Suppress("DEPRECATION")
         a.windowManager.defaultDisplay.getRealMetrics(dm)
@@ -78,7 +78,7 @@ internal object U {
     fun f(v: Float): Float = v * k
     fun f(v: Int): Float = v * k
 
-    fun prefs(c: Context): SharedPreferences = c.getSharedPreferences("home", Context.MODE_PRIVATE)
+    @JvmStatic fun prefs(c: Context): SharedPreferences = c.getSharedPreferences("home", Context.MODE_PRIVATE)
 
     fun mode(c: Context?): String = MODE_NUVIO
 

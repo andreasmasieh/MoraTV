@@ -27,7 +27,7 @@ import kotlin.math.roundToInt
  *
  * Two looks are available: Classic, and Frosted Glass with strongly blurred, translucent panels.
  */
-internal object V {
+object V {
     var BG: Int = 0xFF17131F.toInt()
     const val TEXT: Int = 0xFFF4F5F7.toInt()
     const val INK: Int = 0xFF111318.toInt()
@@ -100,7 +100,7 @@ internal object V {
     /** Set from the "accent_on" setting; when false, accent() returns the neutral text colour. */
     var accentOn: Boolean = true
 
-    fun accent(): Int {
+    @JvmStatic fun accent(): Int {
         if (!accentOn) return TEXT
         return artAccent ?: themeAccent
     }
@@ -144,20 +144,20 @@ internal object V {
 
     var scale: Float = 1f
 
-    fun init(c: Context) {
+    @JvmStatic fun init(c: Context) {
         val dm = c.resources.displayMetrics
         val w = max(dm.widthPixels, dm.heightPixels)
         scale = w / 960f // 960 dp across the screen, like Veil
         loadTheme(c)
     }
 
-    fun dp(v: Float): Int = (v * scale).roundToInt()
-    fun dp(v: Int): Int = (v * scale).roundToInt()
-    fun dpf(v: Float): Float = v * scale
-    fun dpf(v: Int): Float = v * scale
+    @JvmStatic fun dp(v: Float): Int = (v * scale).roundToInt()
+    @JvmStatic fun dp(v: Int): Int = (v * scale).roundToInt()
+    @JvmStatic fun dpf(v: Float): Float = v * scale
+    @JvmStatic fun dpf(v: Int): Float = v * scale
 
     // ------------------------------------------------------------------ glass surfaces
-    fun panelOf(v: View?): Glass.Panel? {
+    internal fun panelOf(v: View?): Glass.Panel? {
         if (v == null) return null
         val t = v.getTag(R_GLASS)
         if (t is Glass.Panel) return t
@@ -167,7 +167,7 @@ internal object V {
     }
 
     /** Uses a glass panel in either glass theme, otherwise the classic shape. */
-    fun ensurePanel(
+    internal fun ensurePanel(
         v: View,
         radiusDp: Float,
         tint: Int,
@@ -212,7 +212,7 @@ internal object V {
     // ------------------------------------------------------------------ Manrope
     private val fonts: MutableMap<Int, Typeface?> = HashMap()
 
-    fun font(c: Context, weight: Int): Typeface? {
+    @JvmStatic fun font(c: Context, weight: Int): Typeface? {
         fonts[weight]?.let { return it }
         val t = try {
             Typeface.Builder(c.assets, "manrope.ttf")
@@ -226,7 +226,7 @@ internal object V {
         return t
     }
 
-    fun text(c: Context, s: String?, sp: Float, weight: Int, color: Int): TextView =
+    @JvmStatic fun text(c: Context, s: String?, sp: Float, weight: Int, color: Int): TextView =
         TextView(c).apply {
             text = s
             setTextSize(TypedValue.COMPLEX_UNIT_PX, dpf(sp))
@@ -235,13 +235,13 @@ internal object V {
             includeFontPadding = false
         }
 
-    fun caps(c: Context, s: String?, sp: Float, color: Int): TextView =
+    @JvmStatic fun caps(c: Context, s: String?, sp: Float, color: Int): TextView =
         text(c, s, sp, 700, color).apply {
             letterSpacing = 0.14f
             isAllCaps = true
         }
 
-    fun shape(fill: Int, radiusDp: Float, stroke: Int): GradientDrawable =
+    @JvmStatic fun shape(fill: Int, radiusDp: Float, stroke: Int): GradientDrawable =
         GradientDrawable().apply {
             setColor(fill)
             cornerRadius = dpf(radiusDp)
@@ -376,7 +376,7 @@ internal object V {
         for (i in 0 until v.childCount) unclip(v.getChildAt(i))
     }
 
-    fun edge(c: Context): Int = U.prefs(c).getInt("edge", 64)
+    @JvmStatic fun edge(c: Context): Int = U.prefs(c).getInt("edge", 64)
 
     /** Backgrounds (the first `bleed` children of root) stay full screen; the content moves in from the edges. */
     fun fit(a: Activity, bleed: Int) {
@@ -392,7 +392,7 @@ internal object V {
         }
     }
 
-    fun iconButton(c: Context, icon: Icon, label: String?): View {
+    internal fun iconButton(c: Context, icon: Icon, label: String?): View {
         val b = FrameLayout(c).apply {
             isFocusable = true
             isFocusableInTouchMode = true
@@ -418,6 +418,6 @@ internal object V {
         return b
     }
 
-    fun image(c: Context, st: ImageView.ScaleType): ImageView =
+    @JvmStatic fun image(c: Context, st: ImageView.ScaleType): ImageView =
         ImageView(c).apply { scaleType = st }
 }
