@@ -85,6 +85,18 @@ internal val GLASS_LINE: Color
 internal fun HomeState.style(radius: Int = 16, dark: Float = 0.78f): GlassStyle =
     themeGlassStyle(radius.dp, Color(accent), dark)
 
+internal fun HomeState.pillStyle(radius: Int, selected: Boolean = false): GlassStyle {
+    val base = style(radius)
+    return if (V.isGlass) {
+        base
+    } else {
+        base.copy(
+            tint = if (selected) Color(0xFFF4F5F7) else Color.White.copy(alpha = 0.10f),
+            focusedEdge = if (selected) Color.Transparent else base.focusedEdge,
+        )
+    }
+}
+
 internal fun themeGlassStyle(radius: Dp, accent: Color, dark: Float = 0.78f): GlassStyle =
     when {
         V.isLiquid -> GlassStyle(
@@ -92,6 +104,8 @@ internal fun themeGlassStyle(radius: Dp, accent: Color, dark: Float = 0.78f): Gl
             tint = Color(0xFFC4D0E3).copy(alpha = 0.16f),
             edge = Color(0x22FFFFFF),
             focusedEdge = accent,
+            focusBorderWidth = 3.dp,
+            focusScale = 1.015f,
             blurRadius = 36.dp,
             refraction = 0.055f,
             depth = 34.dp,
@@ -225,6 +239,7 @@ internal fun ContinueTile(
     }
     val pillShape = RoundedCornerShape(27.dp)
     val accent = Color(state.accent)
+    val classicSelected = focused && !V.isGlass
     val mod = Modifier
         .height(54.dp)
         .widthIn(max = 520.dp)
@@ -236,7 +251,7 @@ internal fun ContinueTile(
     GenTvOrSurface(
         backdrop = backdrop,
         radius = 27.dp,
-        style = state.style(27),
+        style = state.pillStyle(27, selected = classicSelected),
         focused = focused,
         shape = pillShape,
         modifier = mod,
@@ -262,10 +277,10 @@ internal fun ContinueTile(
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.widthIn(max = 380.dp)) {
-                Text(item.title ?: "", color = TEXT, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                Text(item.title ?: "", color = if (classicSelected) Color(0xFF191B21) else TEXT, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(3.dp))
-                Text(sub, color = Color(0xB8F4F5F7), fontSize = 9.5.sp, fontWeight = FontWeight.Medium,
+                Text(sub, color = if (classicSelected) Color(0xB3191B21) else Color(0xB8F4F5F7), fontSize = 9.5.sp, fontWeight = FontWeight.Medium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (appIcon != null) {
@@ -304,6 +319,8 @@ internal fun ServiceTile(
     GlowingRimGlassCard(
         backdrop = backdrop,
         focused = focused,
+        focusedBorderWidth = if (V.isLiquid) 3.dp else 2.dp,
+        focusedScale = if (V.isLiquid) 1.015f else 1.04f,
         accentColor = accent,
         cornerRadius = 12.dp,
         flat = V.isGlass && !V.isLiquid,
@@ -366,6 +383,8 @@ internal fun LiveTile(
     GlowingRimGlassCard(
         backdrop = backdrop,
         focused = focused,
+        focusedBorderWidth = if (V.isLiquid) 3.dp else 2.dp,
+        focusedScale = if (V.isLiquid) 1.015f else 1.04f,
         accentColor = Color(0xFFFF6B6B),
         cornerRadius = 12.dp,
         flat = V.isGlass && !V.isLiquid,
@@ -446,6 +465,8 @@ internal fun AllAppsTile(
     GlowingRimGlassCard(
         backdrop = backdrop,
         focused = focused,
+        focusedBorderWidth = if (V.isLiquid) 3.dp else 2.dp,
+        focusedScale = if (V.isLiquid) 1.015f else 1.04f,
         accentColor = Color(state.accent),
         cornerRadius = 12.dp,
         flat = V.isGlass && !V.isLiquid,

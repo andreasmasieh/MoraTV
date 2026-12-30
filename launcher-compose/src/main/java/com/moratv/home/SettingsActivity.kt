@@ -53,6 +53,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
+private val SETTINGS_ROW_CORNER_RADIUS = 12.dp
+
 class SettingsActivity : ComponentActivity() {
     private var addonServer: AddonServer? = null
     private var tmdbServer: AddonServer? = null
@@ -168,7 +170,7 @@ private fun SettingsScreen(
         addons.addAll(try { Addons.load(context) } catch (_: Throwable) { emptyList() })
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(theme) {
         delay(60)
         try { firstFocus.requestFocus() } catch (_: Throwable) {}
     }
@@ -264,7 +266,7 @@ private fun SettingsScreen(
                 }
                 ToggleSettingRow(
                     title = "Colour accent",
-                    subtitle = "When off, Accent has no effect: selections use the neutral white/ink look",
+                    subtitle = "Off uses neutral white/ink selections",
                     checked = accentOn,
                     accent = accent,
                     toggleColor = toggleColor,
@@ -893,7 +895,7 @@ private fun SettingsRowSurface(
     shape: RoundedCornerShape,
     classicFill: Color,
     classicBorder: Color,
-    radius: androidx.compose.ui.unit.Dp = 14.dp,
+    radius: androidx.compose.ui.unit.Dp = SETTINGS_ROW_CORNER_RADIUS,
     liquidTint: Color? = null,
     content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
 ) {
@@ -969,7 +971,7 @@ private fun ChoiceSettingRow(
     var focused by remember { mutableStateOf(false) }
     val activeFocus = enabled && focused
     val frostedFocus = V.isFrosted() && activeFocus
-    val shape = if (V.isFrosted()) RoundedCornerShape(50) else RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(SETTINGS_ROW_CORNER_RADIUS)
     val bg = if (activeFocus) accent.copy(alpha = 0.25f) else Color(0x0DFFFFFF)
     val border = if (activeFocus) accent else Color.Transparent
     val rowModifier = modifier
@@ -1072,7 +1074,7 @@ private fun ReorderableToggleSettingRow(
 ) {
     var focused by remember { mutableStateOf(false) }
     val longPressHandled = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
-    val shape = RoundedCornerShape(50)
+    val shape = RoundedCornerShape(SETTINGS_ROW_CORNER_RADIUS)
     val liquid = V.isLiquid
     val focus by animateFloatAsState(
         targetValue = if (focused && !isReordering) 1f else 0f,
@@ -1099,11 +1101,13 @@ private fun ReorderableToggleSettingRow(
     val bg = when {
         isReordering && focused -> highlightColor.copy(alpha = 0.35f)
         isReordering -> highlightColor.copy(alpha = 0.20f)
+        liquid && focused -> accent.copy(alpha = 0.34f)
         liquid -> Color(0x1FFFFFFF)
         else -> lerpColor(Color(0x14FFFFFF), Color.White, focus * 0.94f)
     }
     val border = when {
         isReordering -> highlightColor
+        liquid && focused -> accent
         else -> Color.Transparent
     }
 
@@ -1177,8 +1181,12 @@ private fun ReorderableToggleSettingRow(
         shape = shape,
         classicFill = bg,
         classicBorder = border,
-        radius = 50.dp,
-        liquidTint = if (isReordering) highlightColor.copy(alpha = 0.22f) else null,
+        radius = SETTINGS_ROW_CORNER_RADIUS,
+        liquidTint = when {
+            isReordering -> highlightColor.copy(alpha = 0.22f)
+            focused -> accent.copy(alpha = 0.34f)
+            else -> null
+        },
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 9.dp),
@@ -1250,7 +1258,7 @@ private fun ActionSettingRow(
 ) {
     var focused by remember { mutableStateOf(false) }
     val frostedFocus = V.isFrosted() && focused
-    val shape = if (V.isFrosted()) RoundedCornerShape(50) else RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(SETTINGS_ROW_CORNER_RADIUS)
     val bg = if (focused) accent.copy(alpha = 0.25f) else Color(0x0DFFFFFF)
     val border = if (focused) accent else Color.Transparent
     val rowModifier = Modifier

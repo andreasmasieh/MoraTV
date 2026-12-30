@@ -65,7 +65,6 @@ class MainActivity : ComponentActivity(), SharedPreferences.OnSharedPreferenceCh
 
     override fun onResume() {
         super.onResume()
-        state.resumeTick++
         state.lastInput = System.currentTimeMillis()
         if (System.currentTimeMillis() - state.nuvioAt > 10000) state.loadNuvio()
         if (state.showGetStarted) state.refreshGetStartedDialog()
@@ -75,7 +74,7 @@ class MainActivity : ComponentActivity(), SharedPreferences.OnSharedPreferenceCh
             state.effect?.resume()
             state.trailer.setActive(true)
         }
-        state.requestFocus("cw-0")
+        state.requestFocus(state.lastFocusedHomeId)
     }
 
     override fun onStop() {
@@ -94,8 +93,7 @@ class MainActivity : ComponentActivity(), SharedPreferences.OnSharedPreferenceCh
         setIntent(intent)
         state.applyIntentExtras(intent)
         if (state.ambient) state.exitAmbient(true)
-        state.resumeTick++
-        state.requestFocus("cw-0")
+        state.requestFocus(state.lastFocusedHomeId)
     }
 
     @Deprecated("Deprecated in Java")
@@ -186,7 +184,6 @@ class MainActivity : ComponentActivity(), SharedPreferences.OnSharedPreferenceCh
             U.P_EFFECT == key -> state.applyHomeEffect()
             U.P_AMBIENT_CYCLE == key -> if (state.ambient) U.MAIN.post { state.enterAmbient() }
             key == "weather" -> state.loadWeather()
-            V.P_UI_THEME == key -> { V.loadTheme(this); @Suppress("DEPRECATION") recreate() }
         }
     }
 }
@@ -201,6 +198,7 @@ private fun HomeScreen(state: HomeState) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val density = LocalDensity.current
     var focused by remember { mutableStateOf("cw-0") }
+    var initialFocusSet by remember { mutableStateOf(false) }
     val focusers = remember { mutableMapOf<String, FocusRequester>() }
     val registerFocus: (String) -> FocusRequester = { id -> focusers.getOrPut(id) { FocusRequester() } }
 
@@ -210,15 +208,17 @@ private fun HomeScreen(state: HomeState) {
         state.loadVisibleAddonRows(offsetDp)
     }
 
-    // Default focus on first Continue Watching tile on open / return / content load.
-    LaunchedEffect(state.started, state.showGetStarted, state.cw.size, state.resumeTick) {
-        if (state.started && !state.showGetStarted && state.cw.isNotEmpty() &&
+    // Default focus on the first Continue Watching tile only during initial home setup.
+    LaunchedEffect(state.started, state.showGetStarted, state.cw.size) {
+        if (!initialFocusSet && state.started && !state.showGetStarted && state.cw.isNotEmpty() &&
             state.prefs.getBoolean("home_row_enabled_cw", true) &&
             !state.prefs.getString("home_row_hidden", "").orEmpty().contains("cw")) {
             delay(60)
+            if (initialFocusSet) return@LaunchedEffect
             try { registerFocus("cw-0").requestFocus() } catch (_: Throwable) {}
             focused = "cw-0"
             state.lastFocusedHomeId = "cw-0"
+            initialFocusSet = true
         }
     }
 
@@ -226,13 +226,23 @@ private fun HomeScreen(state: HomeState) {
     LaunchedEffect(state.focusRequestTick) {
         val key = state.focusRequestKey ?: return@LaunchedEffect
         state.focusRequestKey = null
-        when (key) {
-            "cw-0" -> try { registerFocus("cw-0").requestFocus() } catch (_: Throwable) {}
-            "app-first" -> {
-                val first = state.pinnedApps().firstOrNull()
-                if (first != null) try { registerFocus("app:" + first.pkg).requestFocus() } catch (_: Throwable) {}
+        delay(60)
+        val target = when (key) {
+            "app-first" -> state.pinnedApps().firstOrNull()?.pkg?.let { "app:$it" }
+            else -> key
+        }
+        val restored = target?.let { runCatching { registerFocus(it).requestFocus() }.isSuccess } ?: false
+        if (restored) {
+            focused = target!!
+        } else {
+            val fallback = if (state.cw.isNotEmpty() &&
+                state.prefs.getBoolean("home_row_enabled_cw", true) &&
+                !state.prefs.getString("home_row_hidden", "").orEmpty().contains("cw")) "cw-0" else "topbar:mora"
+            val fallbackRestored = runCatching { registerFocus(fallback).requestFocus() }.isSuccess
+            if (fallbackRestored) {
+                focused = fallback
+                state.lastFocusedHomeId = fallback
             }
-            else -> try { registerFocus(key).requestFocus() } catch (_: Throwable) {}
         }
     }
 
@@ -305,7 +315,10 @@ private fun HomeScreen(state: HomeState) {
             }
 
             // Draw top bar above the full-screen content Column so it is never occluded or blocked.
-            HomeTopBar(backdrop, state) { focused = "topbar"; state.lastFocusedHomeId = "topbar" }
+            HomeTopBar(backdrop, state, registerFocus) { id ->
+                focused = id
+                state.lastFocusedHomeId = id
+            }
         }
 
         if (state.showPanel) ShortcutPanel(backdrop, state, panelFocus)
@@ -317,6 +330,8 @@ private fun HomeScreen(state: HomeState) {
 @Composable
 private fun HeroArea(state: HomeState) {
     val h = state.hero
+    val classic = !V.isGlass
+    val heroLabel = if (classic && h.label.startsWith("Continue", ignoreCase = true)) "Continue" else h.label
     val alpha by animateFloatAsState(targetValue = if (state.ambient) 0f else 1f, label = "heroAlpha")
     Column(
         Modifier
@@ -327,13 +342,13 @@ private fun HeroArea(state: HomeState) {
         verticalArrangement = Arrangement.Bottom
     ) {
         Text(
-            h.label.uppercase(),
+            heroLabel.uppercase(),
             color = Color(state.accent),
-            fontSize = 10.sp,
+            fontSize = if (classic) 11.sp else 10.sp,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 0.8.sp,
+            letterSpacing = if (classic) 1.1.sp else 0.8.sp,
         )
-        if (!h.logo.isNullOrEmpty()) {
+        if (!classic && !h.logo.isNullOrEmpty()) {
             Spacer(Modifier.height(8.dp))
             AsyncBmp(h.logo, 420, "w500", androidx.compose.ui.layout.ContentScale.Fit,
                 Modifier.heightIn(max = 64.dp).widthIn(max = 420.dp))
@@ -342,13 +357,13 @@ private fun HeroArea(state: HomeState) {
             Text(
                 h.title,
                 color = TEXT,
-                fontSize = 31.sp,
+                fontSize = if (classic) 42.sp else 31.sp,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = (-0.9).sp,
-                lineHeight = 31.sp,
+                lineHeight = if (classic) 44.sp else 31.sp,
                 maxLines = 2,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 520.dp),
+                modifier = Modifier.widthIn(max = if (classic) 760.dp else 520.dp),
             )
         }
         if (h.line.isNotEmpty()) {
@@ -356,7 +371,7 @@ private fun HeroArea(state: HomeState) {
             Text(
                 h.line,
                 color = Color(0xD9F4F5F7),
-                fontSize = 14.sp,
+                fontSize = if (classic) 15.sp else 14.sp,
                 maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = 560.dp),
@@ -365,7 +380,7 @@ private fun HeroArea(state: HomeState) {
         if (h.progress > 0f || h.remaining.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(width = 120.dp, height = 2.5.dp).background(Color(0x40FFFFFF),
+                Box(Modifier.size(width = if (classic) 128.dp else 120.dp, height = if (classic) 3.dp else 2.5.dp).background(Color(0x40FFFFFF),
                     androidx.compose.foundation.shape.RoundedCornerShape(2.dp))) {
                     if (h.progress > 0f) {
                         Box(Modifier.fillMaxWidth(h.progress.coerceIn(0.01f, 1f)).fillMaxHeight()
@@ -374,7 +389,7 @@ private fun HeroArea(state: HomeState) {
                 }
                 if (h.remaining.isNotEmpty()) {
                     Spacer(Modifier.width(9.dp))
-                    Text(h.remaining, color = Color(0xCCF4F5F7), fontSize = 11.sp)
+                    Text(h.remaining, color = Color(0xCCF4F5F7), fontSize = if (classic) 12.sp else 11.sp)
                 }
             }
         }

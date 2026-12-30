@@ -67,7 +67,6 @@ internal class HomeState(val activity: MainActivity) {
     var accent by mutableIntStateOf(0xFFC9B8FF.toInt())
     var started by mutableStateOf(false)
     var coldStart by mutableStateOf(true)
-    var resumeTick by mutableIntStateOf(0)
     var nuvioAt = 0L
     var cwFocusIndex by mutableIntStateOf(-1)
     var lastFocusedHomeId by mutableStateOf("cw-0")

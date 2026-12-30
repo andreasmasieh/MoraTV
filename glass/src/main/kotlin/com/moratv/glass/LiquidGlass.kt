@@ -7,6 +7,7 @@ import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
@@ -87,6 +88,8 @@ data class GlassStyle(
     val tint: Color = Color(0x33FFFFFF),
     val edge: Color = Color(0x47FFFFFF),
     val focusedEdge: Color = Color(0xCCF2C94C),
+    val focusBorderWidth: Dp = 1.dp,
+    val focusScale: Float = 1.04f,
     val blurRadius: Dp = 30.dp,
     val cornerRadius: Dp = 24.dp,
     val refraction: Float = 0.04f,
@@ -111,9 +114,14 @@ fun GlassSurface(
         label = "glassFocus",
     )
     val scale by animateFloatAsState(
-        targetValue = if (focused) 1.04f else 1f,
+        targetValue = if (focused) style.focusScale else 1f,
         animationSpec = spring(dampingRatio = 0.82f, stiffness = 380f),
         label = "glassScale",
+    )
+    val borderWidth by animateDpAsState(
+        targetValue = if (focused) style.focusBorderWidth else 1.dp,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 380f),
+        label = "glassFocusBorderWidth",
     )
     var position by remember { mutableStateOf(Offset.Zero) }
     val edge = androidx.compose.ui.graphics.lerp(style.edge, style.focusedEdge, focus)
@@ -127,7 +135,7 @@ fun GlassSurface(
             }
             .onGloballyPositioned { position = it.positionInRoot() }
             .clip(shape)
-            .border(1.dp, edge, shape)
+            .border(borderWidth, edge, shape)
     ) {
         // Backdrop layer: blurred/refracted background only. Kept separate so foreground content stays crisp.
         Box(
@@ -333,6 +341,8 @@ fun GlowingRimGlassCard(
     modifier: Modifier = Modifier,
     accentColor: Color = Color(0xFF34C759),
     focused: Boolean = false,
+    focusedBorderWidth: Dp = 2.dp,
+    focusedScale: Float = 1.04f,
     cornerRadius: Dp = 20.dp,
     shape: Shape = RoundedCornerShape(cornerRadius),
     flat: Boolean = false,
@@ -345,7 +355,7 @@ fun GlowingRimGlassCard(
         label = "rimFocus"
     )
     val scale by animateFloatAsState(
-        targetValue = if (focused) 1.04f else 1f,
+        targetValue = if (focused) focusedScale else 1f,
         animationSpec = spring(dampingRatio = 0.82f, stiffness = 380f),
         label = "rimScale"
     )
@@ -406,7 +416,7 @@ fun GlowingRimGlassCard(
             }
             .drawBehind {
                 if (showBorder) {
-                    val cornerPx = cornerRadius.toPx()
+                    val cornerPx = cornerRadius.toPx().coerceAtMost(minOf(size.width, size.height) / 2f)
                     drawRoundRect(
                         color = ambientGlowColor,
                         topLeft = Offset(0f, size.height * 0.4f),
@@ -434,9 +444,9 @@ fun GlowingRimGlassCard(
         )
         content()
         if (showBorder) {
-            Box(Modifier.matchParentSize().border(BorderStroke(if (focused) 2.dp else 1.5.dp, rimBrush), shape))
+            Box(Modifier.matchParentSize().border(BorderStroke(if (focused) focusedBorderWidth else 1.5.dp, rimBrush), shape))
         } else if (focused) {
-            Box(Modifier.matchParentSize().border(2.dp, accentColor.copy(alpha = 0.95f), shape))
+            Box(Modifier.matchParentSize().border(focusedBorderWidth, accentColor.copy(alpha = 0.95f), shape))
         }
     }
 }

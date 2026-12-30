@@ -16,8 +16,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -31,9 +32,21 @@ import com.moratv.glass.GenTvPillRow
 import java.util.Date
 
 @Composable
-internal fun HomeTopBar(backdrop: GraphicsLayer, state: HomeState, onFocused: () -> Unit = {}) {
+internal fun HomeTopBar(
+    backdrop: GraphicsLayer,
+    state: HomeState,
+    registerFocus: (String) -> FocusRequester,
+    onFocused: (String) -> Unit = {},
+) {
     val edge = state.edge.dp
     val accent = Color(state.accent)
+    val moraFocus = registerFocus("topbar:mora")
+    val updateFocus = registerFocus("topbar:update")
+    val memoryFocus = registerFocus("topbar:memory")
+    val privacyFocus = registerFocus("topbar:privacy")
+    val hdmiFocus = registerFocus("topbar:hdmi")
+    val wifiFocus = registerFocus("topbar:wifi")
+    val systemFocus = registerFocus("topbar:system")
     Box(
         Modifier
             .fillMaxWidth()
@@ -42,7 +55,10 @@ internal fun HomeTopBar(backdrop: GraphicsLayer, state: HomeState, onFocused: ()
             .height(34.dp)
     ) {
         Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
-            TopPill(backdrop, state, radius = 17, height = 34.dp, startPad = 12.dp, endPad = 12.dp, onTopFocus = onFocused, onClick = {
+            TopPill(backdrop, state, radius = 17, height = 34.dp, startPad = 12.dp, endPad = 12.dp,
+                focusRequester = moraFocus,
+                rightFocus = if (state.updateAvailable) updateFocus else memoryFocus,
+                onTopFocus = { onFocused("topbar:mora") }, onClick = {
                 state.activity.startActivity(Intent(state.activity, SettingsActivity::class.java))
             }) {
                 IconGlyph(Icon.GEAR, TEXT, Modifier.size(16.dp))
@@ -68,15 +84,20 @@ internal fun HomeTopBar(backdrop: GraphicsLayer, state: HomeState, onFocused: ()
         }
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
             if (state.updateAvailable) {
-                TopPill(backdrop, state, radius = 15, height = 30.dp, startPad = 10.dp, endPad = 12.dp, onTopFocus = onFocused, onClick = { state.showUpdateDialog() }) {
+                TopPill(backdrop, state, radius = 15, height = 30.dp, startPad = 10.dp, endPad = 12.dp,
+                    focusRequester = updateFocus, leftFocus = moraFocus, rightFocus = memoryFocus,
+                    onTopFocus = { onFocused("topbar:update") }, onClick = { state.showUpdateDialog() }) {
                     Text("✨ Update", color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.width(9.dp))
             }
             var memFocused by remember { mutableStateOf(false) }
             TopPill(backdrop, state, radius = 15, height = 30.dp, startPad = 12.dp, endPad = 12.dp,
+                focusRequester = memoryFocus,
+                leftFocus = if (state.updateAvailable) updateFocus else moraFocus,
+                rightFocus = privacyFocus,
                 onFocus = { memFocused = it },
-                onTopFocus = onFocused,
+                onTopFocus = { onFocused("topbar:memory") },
                 onClick = { state.showMemPanel() }) {
                 Box(Modifier.size(width = 36.dp, height = 3.dp).background(if (memFocused) Color(0x33000000) else Color(0x33FFFFFF), RoundedCornerShape(2.dp))) {
                     Box(Modifier.fillMaxWidth(state.memUsed.coerceIn(0.02f, 1f)).fillMaxHeight()
@@ -87,17 +108,25 @@ internal fun HomeTopBar(backdrop: GraphicsLayer, state: HomeState, onFocused: ()
                     modifier = Modifier.width(74.dp), maxLines = 1)
             }
             Spacer(Modifier.width(9.dp))
-            TopPill(backdrop, state, radius = 15, height = 30.dp, startPad = 12.dp, endPad = 14.dp, onTopFocus = onFocused, onClick = { state.toggleAdBlocking() }) {
+            TopPill(backdrop, state, radius = 15, height = 30.dp, startPad = 12.dp, endPad = 14.dp,
+                focusRequester = privacyFocus, leftFocus = memoryFocus, rightFocus = hdmiFocus,
+                onTopFocus = { onFocused("topbar:privacy") }, onClick = { state.toggleAdBlocking() }) {
                 IconGlyph(if (state.privacyOn) Icon.SHIELD else Icon.SHIELD_OFF, TEXT, Modifier.size(13.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(state.privacy, color = TEXT, fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1)
             }
             Spacer(Modifier.width(9.dp))
-            RoundIcon(backdrop, state, Icon.HDMI, "HDMI", onFocused = onFocused, onClick = { state.openHdmi() })
+            RoundIcon(backdrop, state, Icon.HDMI, "HDMI", focusRequester = hdmiFocus,
+                leftFocus = privacyFocus, rightFocus = wifiFocus,
+                onFocused = { onFocused("topbar:hdmi") }, onClick = { state.openHdmi() })
             Spacer(Modifier.width(9.dp))
-            RoundIcon(backdrop, state, state.wifiIcon, "Wi-Fi", onFocused = onFocused, onClick = { state.openSetting(Settings.ACTION_WIFI_SETTINGS) })
+            RoundIcon(backdrop, state, state.wifiIcon, "Wi-Fi", focusRequester = wifiFocus,
+                leftFocus = hdmiFocus, rightFocus = systemFocus, onFocused = { onFocused("topbar:wifi") },
+                onClick = { state.openSetting(Settings.ACTION_WIFI_SETTINGS) })
             Spacer(Modifier.width(9.dp))
-            RoundIcon(backdrop, state, Icon.GEAR, "System settings", onFocused = onFocused, onClick = { state.showPanel = !state.showPanel })
+            RoundIcon(backdrop, state, Icon.GEAR, "System settings", focusRequester = systemFocus,
+                leftFocus = wifiFocus, onFocused = { onFocused("topbar:system") },
+                onClick = { state.showPanel = !state.showPanel })
         }
     }
 }
@@ -110,6 +139,9 @@ private fun TopPill(
     height: androidx.compose.ui.unit.Dp,
     startPad: androidx.compose.ui.unit.Dp = 12.dp,
     endPad: androidx.compose.ui.unit.Dp = 12.dp,
+    focusRequester: FocusRequester? = null,
+    leftFocus: FocusRequester? = null,
+    rightFocus: FocusRequester? = null,
     onFocus: ((Boolean) -> Unit)? = null,
     onTopFocus: () -> Unit = {},
     onClick: () -> Unit,
@@ -118,6 +150,7 @@ private fun TopPill(
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(radius.dp)
     val mod = Modifier
+        .then(if (focusRequester != null) Modifier.topBarFocus(focusRequester, leftFocus, rightFocus) else Modifier)
         .height(height)
         .onFocusChanged {
             focused = it.isFocused
@@ -130,7 +163,7 @@ private fun TopPill(
         backdrop = backdrop,
         radius = radius.dp,
         focused = focused,
-        style = state.style(radius),
+        style = state.pillStyle(radius),
         shape = shape,
         modifier = mod,
         flatClassic = true,
@@ -150,11 +183,15 @@ private fun RoundIcon(
     state: HomeState,
     iconType: Int,
     label: String,
+    focusRequester: FocusRequester? = null,
+    leftFocus: FocusRequester? = null,
+    rightFocus: FocusRequester? = null,
     onFocused: () -> Unit = {},
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
     val mod = Modifier
+        .then(if (focusRequester != null) Modifier.topBarFocus(focusRequester, leftFocus, rightFocus) else Modifier)
         .size(30.dp)
         .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() }
         .clickable(onClick = onClick)
@@ -163,7 +200,7 @@ private fun RoundIcon(
         backdrop = backdrop,
         radius = 15.dp,
         focused = focused,
-        style = state.style(15),
+        style = state.pillStyle(15),
         shape = CircleShape,
         modifier = mod,
         flatClassic = true,
@@ -176,6 +213,23 @@ private fun RoundIcon(
         }
     }
 }
+
+private fun Modifier.topBarFocus(
+    focusRequester: FocusRequester,
+    leftFocus: FocusRequester?,
+    rightFocus: FocusRequester?,
+): Modifier = then(
+    if (V.isFrosted()) {
+        Modifier
+            .focusProperties {
+                if (leftFocus != null) left = leftFocus
+                if (rightFocus != null) right = rightFocus
+            }
+            .focusRequester(focusRequester)
+    } else {
+        Modifier.focusRequester(focusRequester)
+    }
+)
 
 @Composable
 internal fun ShortcutPanel(backdrop: GraphicsLayer, state: HomeState, firstFocus: FocusRequester) {
@@ -191,9 +245,9 @@ internal fun ShortcutPanel(backdrop: GraphicsLayer, state: HomeState, firstFocus
                 .align(Alignment.TopEnd)
                 .padding(top = top, end = edge, bottom = 10.dp)
                 .width(440.dp)
-                .fillMaxHeight()
+                .wrapContentHeight()
         ) {
-            Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 18.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 16.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text(DateFormat.format("EEE, MMM d", Date()).toString(), color = DIM, fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -211,20 +265,71 @@ internal fun ShortcutPanel(backdrop: GraphicsLayer, state: HomeState, firstFocus
                     }
                 }
                 val rows = listOf(
-                    Triple(Icon.PICTURE, "Screensaver", "Ambient mode") to { state.launchScreensaver() },
-                    Triple(Icon.WIFI, "Wi-Fi", state.wifiLabel) to { state.openSetting(Settings.ACTION_WIFI_SETTINGS) },
+                    listOf(
+                        ShortcutItem(Icon.PICTURE, "Screensaver", "Ambient mode") { state.launchScreensaver() },
+                        ShortcutItem(Icon.WIFI, "Wi-Fi", state.wifiLabel) { state.openSetting(Settings.ACTION_WIFI_SETTINGS) },
+                    ),
+                    listOf(
+                        ShortcutItem(Icon.TV, "Google Home", "Home preview") {
+                            if (!Apps.launchPackage(state.activity, "com.google.android.apps.chromecast.app")) {
+                                state.openSetting(Settings.ACTION_HOME_SETTINGS)
+                            }
+                        },
+                        ShortcutItem(Icon.ACCESS, "Accessibility", "System access") {
+                            state.openSetting(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                        },
+                    ),
+                    listOf(
+                        ShortcutItem(Icon.SOUND, "Audio output", "External Device") {
+                            state.openSetting(Settings.ACTION_SOUND_SETTINGS)
+                        },
+                        ShortcutItem(Icon.BLUETOOTH, "Bluetooth", "Devices & remotes") {
+                            state.openSetting(Settings.ACTION_BLUETOOTH_SETTINGS)
+                        },
+                    ),
+                    listOf(
+                        ShortcutItem(Icon.BELL, "Notifications", "App alerts") {
+                            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, state.activity.packageName)
+                            if (!Apps.start(state.activity, intent)) state.openSetting(Settings.ACTION_SETTINGS)
+                        },
+                        ShortcutItem(Icon.SLIDERS, "MoraTV", "Customize launcher") {
+                            state.activity.startActivity(Intent(state.activity, SettingsActivity::class.java))
+                        },
+                    ),
                 )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    ShortcutTile(backdrop, state, rows[0].first, rows[0].second)
-                    ShortcutTile(backdrop, state, rows[1].first, rows[1].second)
+                    rows.forEach { row ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.height(52.dp).fillMaxWidth(),
+                        ) {
+                            row.forEach { item ->
+                                ShortcutTile(backdrop, state, item, Modifier.weight(1f))
+                            }
+                        }
+                    }
                 }
+                Text(
+                    "Ad blocking: ${if (state.privacyOn) "On" else "Off"}",
+                    color = DIM,
+                    fontSize = 9.sp,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
             }
         }
     }
 }
+
+private data class ShortcutItem(
+    val icon: Int,
+    val title: String,
+    val subtitle: String,
+    val action: () -> Unit,
+)
 
 @Composable
 private fun HeaderAction(
@@ -245,7 +350,7 @@ private fun HeaderAction(
             backdrop = backdrop,
             radius = 18.dp,
             focused = focused,
-            style = state.style(18),
+            style = state.pillStyle(18),
             shape = CircleShape,
             modifier = Modifier.size(36.dp),
             flatClassic = true,
@@ -263,43 +368,42 @@ private fun HeaderAction(
 private fun ShortcutTile(
     backdrop: GraphicsLayer,
     state: HomeState,
-    info: Triple<Int, String, String>,
-    action: () -> Unit,
+    item: ShortcutItem,
+    tileModifier: Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val mod = Modifier
+    val mod = tileModifier
         .fillMaxHeight()
-        .width(195.dp)
         .onFocusChanged { focused = it.isFocused }
-        .clickable { state.showPanel = false; action() }
+        .clickable { state.showPanel = false; item.action() }
 
     if (V.isFrosted()) {
         GenTvPillRow(
-            title = info.second,
-            subtitle = info.third,
-            modifier = Modifier.width(195.dp).fillMaxHeight(),
-            leadingIcon = { ink, _ -> IconGlyph(info.first, ink, Modifier.size(22.dp)) },
-            onClick = { state.showPanel = false; action() },
+            title = item.title,
+            subtitle = item.subtitle,
+            modifier = tileModifier.fillMaxHeight(),
+            leadingIcon = { ink, _ -> IconGlyph(item.icon, ink, Modifier.size(22.dp)) },
+            onClick = { state.showPanel = false; item.action() },
         )
     } else {
         GenTvOrSurface(
             backdrop = backdrop,
             radius = 16.dp,
-            style = state.style(16),
+            style = state.pillStyle(16),
             focused = focused,
             modifier = mod,
             flatClassic = true,
         ) {
             Row(
-                Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp),
+                Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconGlyph(info.first, TEXT, Modifier.size(22.dp))
-                Spacer(Modifier.width(10.dp))
+                IconGlyph(item.icon, TEXT, Modifier.size(22.dp))
+                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(info.second, color = TEXT, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(item.title, color = TEXT, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(2.dp))
-                    Text(info.third, color = DIM, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(item.subtitle, color = DIM, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

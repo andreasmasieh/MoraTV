@@ -17,6 +17,9 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -69,16 +72,15 @@ object V {
     const val UI_FROSTED: String = "frosted_glass"
     const val UI_LIQUID: String = "liquid_glass"
 
-    private var uiTheme: String = UI_CLASSIC
-    private var frosted: Boolean = false
+    private var uiTheme: String by mutableStateOf(UI_CLASSIC)
 
-    fun isFrosted(): Boolean = frosted
+    fun isFrosted(): Boolean = UI_FROSTED == uiTheme
 
     val isLiquid: Boolean
         get() = UI_LIQUID == uiTheme
 
     val isGlass: Boolean
-        get() = frosted || isLiquid
+        get() = isFrosted() || isLiquid
 
     fun uiThemeId(c: Context?): String {
         val pref = c?.let { U.prefs(it).getString(P_UI_THEME, UI_CLASSIC) } ?: UI_CLASSIC
@@ -117,7 +119,6 @@ object V {
 
     fun loadTheme(c: Context) {
         uiTheme = uiThemeId(c)
-        frosted = UI_FROSTED == uiTheme
         accentOn = U.prefs(c).getBoolean("accent_on", true)
         val id = U.prefs(c).getString("theme", "haze")
         for (t in ACCENTS) {
@@ -135,7 +136,7 @@ object V {
 
     /** Translucent glass body colour driven by the Accent setting. */
     fun glassTint(): Int {
-        if (frosted) {
+        if (isFrosted()) {
             val base = U.mix(0xFF3A3F48.toInt(), if (accentOn) themeAccent else 0xFFD6DCE2.toInt(), 0.06f)
             return U.alpha(base, 0.42f)
         }
