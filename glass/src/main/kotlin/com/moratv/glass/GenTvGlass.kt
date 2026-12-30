@@ -290,6 +290,7 @@ fun GenTvPillRow(
     enabled: Boolean = true,
     light: Boolean = false,
     stepper: Boolean = false,
+    radius: Dp = 14.dp,
     onStep: ((Int) -> Unit)? = null,
     leadingIcon: (@Composable (ink: Color, focused: Boolean) -> Unit)? = null,
     trailing: (@Composable (ink: Color, focused: Boolean) -> Unit)? = null,
@@ -326,7 +327,7 @@ fun GenTvPillRow(
         Color.White,
         focus * 0.94f,
     )
-    val shape = RoundedCornerShape(50)
+    val shape = RoundedCornerShape(radius)
     val interaction = remember { MutableInteractionSource() }
 
     Row(

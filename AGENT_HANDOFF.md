@@ -44,7 +44,8 @@ The Gen TV OS glass UI is applied only in the Frosted Glass theme.
   - The selected UI theme is stored as Compose snapshot state so composables reading the theme gates recompose immediately when `loadTheme` applies a different theme.
 
 - `launcher-compose/src/main/java/com/moratv/home/AllAppsActivity.kt`
-  - The back row routes through `GenTvOrSurface`; app grid items route through `GenTvOrTile`.
+  - Ports the legacy All Apps page with Watch / Play / Listen / Tools / Everything else sections, five-column 16:9 tiles, an accent backdrop glow, and banner-or-gradient/icon/label tile artwork.
+  - App tiles retain theme-specific `GenTvOrTile` surfaces, restore focus to the first app after loading, launch on click, and preserve the pin/category/hide/app-info long-press actions.
 
 - `launcher-compose/src/main/java/com/moratv/home/SettingsActivity.kt`
   - The Settings drawer panel uses the same content layout and row geometry across themes while retaining theme-specific surfaces: Frosted Glass uses `GenTvGlassPanel`, Liquid Glass uses `GlassSurface`, and Classic retains the original clipped box.
@@ -74,13 +75,14 @@ The Gen TV OS glass UI is applied only in the Frosted Glass theme.
 - **Theme refresh:** After making the selected theme observable, the build and install passed; MoraTV was restarted on the emulator and confirmed running (PID `11707`). Immediate visual transition across themes was not screenshot-verified.
 - **Runtime commands:** `SettingsActivity` launched successfully and a D-pad RIGHT event was sent. A screenshot was captured and pulled, but runtime visual behavior was not conclusively verified.
 - **Home focus restoration:** `:launcher-compose:compileDebugKotlin` and `:launcher-compose:installDebug` passed. On the Android 16 emulator, Settings was opened and exited with Back; the captured `launcher-compose/build/moratv-focus-after-settings.png` showed the saved MoraTV top-bar focus rather than the first Continue Watching pill, and MoraTV remained running (PID `13771`). This verifies the tested top-bar target only; other home targets and `onNewIntent` behavior remain unverified.
+- **All Apps port:** `:launcher-compose:compileDebugKotlin` passed after restoring the legacy categorized banner layout. `emulator-5554` is attached; `adb` is available at `C:\Users\AndreasM\AppData\Local\Android\Sdk\platform-tools\adb.exe` but is not on `PATH`. MoraTV was restarted and confirmed running (PID `15095`); All Apps visual and D-pad verification remains pending.
 - **Quick-settings panel:** The eight-shortcut layout compiled and installed on the Android 16 emulator; `MainActivity` was relaunched and the app process was confirmed running (PID `10808`). Cross-theme visual comparison remains pending.
 - **Settings focus restoration:** D-pad theme switching restored visible focus to the Theme row on the emulator.
 - **Visual Check:** Still pending for quick-settings layout across themes, exact Classic reference matching, Frosted Glass flatness and top-bar focus navigation, homepage glass panels, Settings row styling, and streaming-tile focus treatment.
 
 ## Next Step
 
-1. Use the connected Android 16 Television_4K emulator (or start one) and confirm `adb` is available.
+1. Use the connected Android 16 Television_4K emulator (`emulator-5554`); invoke `adb` through the SDK path recorded above because it is not on `PATH`.
 2. Run `.\gradlew.bat :launcher-compose:installDebug` if the latest build is not already installed.
 3. Launch `com.moratv.home/.MainActivity` and verify D-pad navigation across the Frosted Glass top-bar controls and restoration after Settings returns.
 4. Open Settings and change the theme; confirm focus remains visibly on the Theme row.
@@ -107,5 +109,5 @@ The Gen TV OS glass UI is applied only in the Frosted Glass theme.
 
 - `.\gradlew.bat :launcher-compose:compileDebugKotlin`
 - `.\gradlew.bat :launcher-compose:installDebug`
-- `adb shell am start -n com.moratv.home/.MainActivity`
-- `adb exec-out screencap -p`
+- `& 'C:\Users\AndreasM\AppData\Local\Android\Sdk\platform-tools\adb.exe' shell am start -n com.moratv.home/.MainActivity`
+- `& 'C:\Users\AndreasM\AppData\Local\Android\Sdk\platform-tools\adb.exe' exec-out screencap -p`

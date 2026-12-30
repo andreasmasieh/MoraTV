@@ -53,7 +53,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-private val SETTINGS_ROW_CORNER_RADIUS = 12.dp
+private val SETTINGS_ROW_CORNER_RADIUS = 14.dp
 
 class SettingsActivity : ComponentActivity() {
     private var addonServer: AddonServer? = null
@@ -892,10 +892,10 @@ private fun SettingsRowSurface(
     modifier: Modifier,
     focused: Boolean,
     accent: Color,
-    shape: RoundedCornerShape,
     classicFill: Color,
     classicBorder: Color,
     radius: androidx.compose.ui.unit.Dp = SETTINGS_ROW_CORNER_RADIUS,
+    shape: RoundedCornerShape = RoundedCornerShape(radius),
     liquidTint: Color? = null,
     content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
 ) {
@@ -919,7 +919,7 @@ private fun SettingsRowSurface(
             backdrop = null,
             modifier = modifier,
             style = themeGlassStyle(radius, accent).let { style ->
-                style.copy(tint = liquidTint ?: style.tint)
+                style.copy(tint = liquidTint ?: style.tint, cornerRadius = radius)
             },
             focused = focused,
             shape = shape,
@@ -994,7 +994,7 @@ private fun ChoiceSettingRow(
                     .clickable { onStep(1) }
             } else Modifier
         )
-    SettingsRowSurface(rowModifier, activeFocus, accent, shape, bg, border) {
+    SettingsRowSurface(rowModifier, activeFocus, accent, bg, border, SETTINGS_ROW_CORNER_RADIUS, shape) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 11.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1266,7 +1266,7 @@ private fun ActionSettingRow(
         .padding(bottom = 7.dp)
         .onFocusChanged { focused = it.isFocused }
         .clickable(onClick = onClick)
-    SettingsRowSurface(rowModifier, focused, accent, shape, bg, border) {
+    SettingsRowSurface(rowModifier, focused, accent, bg, border, SETTINGS_ROW_CORNER_RADIUS, shape) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 11.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
