@@ -17,39 +17,36 @@ The Gen TV OS glass UI is applied only in the Frosted Glass theme.
 
 - `glass/src/main/kotlin/com/moratv/glass/GenTvGlass.kt`
   - Added `GenTvGlassPanel`, `GenTvGlassTile`, and `GenTvPillRow`.
-  - These components are currently used for all themes; they must be gated to Frosted Glass only.
   - `GenTvGlassPanel` now accepts an optional launcher `GlassStyle` override, uses the launcher's edge/focusedEdge for the panel rim, and has a transparent-style fallback for standalone panels.
   - `GenTvGlassTile` supports accent focus rings, lift/sheen focus effects, and `showEdge = false` for tiles where a white border must not appear.
   - `GenTvPillRow` supports focus-lit white fill with dark ink, steppers, chevrons, check marks, disabled states, and custom modifiers.
 
+- `launcher-compose/src/main/java/com/moratv/home/GenTvGate.kt` (new)
+  - `GenTvOrSurface` and `GenTvOrTile` dispatch to the Gen TV components only when `V.isFrosted()` is true; otherwise they fall back to the original `GlassSurface` calls (using the same style/shape arguments where the original specified them).
+
 - `launcher-compose/src/main/java/com/moratv/home/HomeOverlays.kt`
-  - `TopPill`, `RoundIcon`, `HeaderAction`, `MemoryPanel`, and `GetStartedDialog` now use `GenTvGlassPanel` (Frosted Glass only).
-  - `ShortcutPanel` panel and its child panels/buttons now use `GenTvGlassPanel` (Frosted Glass only).
-  - `ShortcutTile` now uses `GenTvPillRow` (Frosted Glass only).
-  - Remaining `GlassSurface` calls were replaced with `GenTvGlassPanel`; focus handling, click handling, and accessibility requests were preserved.
+  - `TopPill`, `RoundIcon`, `HeaderAction`, the `ShortcutPanel` panel, the `MemoryPanel` (panel + free/close buttons), the `GetStartedDialog` (panel + later/done buttons), and `SetupStep` (panel + button) now route through `GenTvOrSurface` (Frosted Glass only).
+  - `ShortcutTile` restores its original tile for Classic/Liquid and uses `GenTvPillRow` only in Frosted Glass.
 
 - `launcher-compose/src/main/java/com/moratv/home/HomeWidgets.kt`
-  - `ContinueTile` now uses `GenTvGlassPanel` (Frosted Glass only).
-  - `AppTile` and `AddonPosterTile` now use `GenTvGlassTile` with `showEdge = false`.
-  - `ServiceTile`, `LiveTile`, and `AllAppsTile` remain on `GlowingRimGlassCard` to preserve streaming tiles’ focus-ring-only treatment and no 3D border.
+  - `ContinueTile` routes through `GenTvOrSurface` (with the original `RoundedCornerShape(27.dp)` shape); `AppTile` and `AddonPosterTile` route through `GenTvOrTile` with `showEdge = false`.
+  - `ServiceTile`, `LiveTile`, and `AllAppsTile` remain on `GlowingRimGlassCard` to preserve streaming tiles' focus-ring-only treatment and no 3D border.
 
 - `launcher-compose/src/main/java/com/moratv/home/AllAppsActivity.kt`
-  - The back row now uses `GenTvGlassPanel` (Frosted Glass only).
-  - App grid items now use `GenTvGlassTile` with `showEdge = false`.
+  - The back row routes through `GenTvOrSurface`; app grid items route through `GenTvOrTile`.
 
 - `launcher-compose/src/main/java/com/moratv/home/SettingsActivity.kt`
-  - The Settings drawer panel now uses `GenTvGlassPanel` (standalone, with a dark translucent tint fallback because the activity is translucent) (Frosted Glass only).
-  - `ChoiceSettingRow` and `ActionSettingRow` now use `GenTvPillRow` (Frosted Glass only).
-  - `ReorderableToggleSettingRow` now uses an animated white-on-focus pill look with the reorder highlight preserved (Frosted Glass only).
-  - `DeleteChip` now uses the pill/destructive style (Frosted Glass only).
+  - The Settings drawer panel: Frosted Glass uses `GenTvGlassPanel`; otherwise the original clipped box with `panelBg` background and border is restored (the shared column content is hoisted into `panelColumn`).
+  - `ChoiceSettingRow` and `ActionSettingRow`: Frosted Glass uses `GenTvPillRow`; otherwise the original rows are restored.
+  - `ReorderableToggleSettingRow` now uses an animated white-on-focus pill look with the reorder highlight preserved.
+  - `DeleteChip` now uses the pill/destructive style.
   - Accent/toggle green rules remain in the toggle code paths.
 
 ## Open Blockers / Known Issues
 
 - `launcher/kit.keystore` is modified, but intentionally left unstaged.
 - The Settings activity is translucent; no cross-window blur was applied, so the Settings panel uses the dark tint fallback rather than a true blurred backdrop.
-- Frosted Glass flatness, streaming tiles’ focus ring only, and accent toggle rules were not fully re-verified on a device after the latest edits.
-- Gen TV glass must be scoped to the Frosted Glass theme only; Classic and Liquid Glass must keep using their own existing settings.
+- Frosted Glass flatness, streaming tiles' focus ring only, and accent toggle rules were not fully re-verified on a device after the latest edits.
 
 ## Verification Status
 
@@ -59,16 +56,15 @@ The Gen TV OS glass UI is applied only in the Frosted Glass theme.
 
 ## Next Step
 
-1. Gate the Gen TV glass usage to Frosted Glass only.
-2. Run `.\gradlew.bat :launcher-compose:installDebug`.
-3. Launch `com.moratv.home/.MainActivity` on the emulator.
-4. Open Settings via the top-left MoraTV pill.
-5. Confirm:
+1. Run `.\gradlew.bat :launcher-compose:installDebug`.
+2. Launch `com.moratv.home/.MainActivity` on the emulator.
+3. Open Settings via the top-left MoraTV pill.
+4. Confirm:
    - Frosted Glass remains flat.
    - Streaming tiles keep their focus ring only.
    - Homepage/app tiles and Settings rows show the Gen TV glass look without white tile borders.
    - Accent disabled / `mono` still shows green toggles.
-6. Update this handoff with the final visual result.
+5. Update this handoff with the final visual result.
 
 ## Session Start Rules
 

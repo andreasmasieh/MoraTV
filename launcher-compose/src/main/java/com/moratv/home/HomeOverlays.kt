@@ -27,7 +27,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.moratv.glass.GenTvGlassPanel
 import com.moratv.glass.GenTvPillRow
 import java.util.Date
 
@@ -117,6 +116,7 @@ private fun TopPill(
     content: @Composable RowScope.() -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(radius.dp)
     val mod = Modifier
         .height(height)
         .onFocusChanged {
@@ -126,11 +126,12 @@ private fun TopPill(
         }
         .clickable(onClick = onClick)
 
-    GenTvGlassPanel(
+    GenTvOrSurface(
         backdrop = backdrop,
         radius = radius.dp,
         focused = focused,
         style = state.style(radius),
+        shape = shape,
         modifier = mod,
     ) {
         Row(
@@ -157,11 +158,12 @@ private fun RoundIcon(
         .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() }
         .clickable(onClick = onClick)
 
-    GenTvGlassPanel(
+    GenTvOrSurface(
         backdrop = backdrop,
         radius = 15.dp,
         focused = focused,
         style = state.style(15),
+        shape = CircleShape,
         modifier = mod,
     ) {
         Box(
@@ -179,7 +181,7 @@ internal fun ShortcutPanel(backdrop: GraphicsLayer, state: HomeState, firstFocus
     val top = (26 + (state.edge - 48) / 2 + 34 + 6).dp
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().background(Color(0x66000000)).clickable { state.showPanel = false })
-        GenTvGlassPanel(
+        GenTvOrSurface(
             backdrop = backdrop,
             radius = 22.dp,
             style = state.style(22, 0.55f),
@@ -220,8 +222,8 @@ internal fun ShortcutPanel(backdrop: GraphicsLayer, state: HomeState, firstFocus
                 )
                 for (i in rows.indices step 2) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
-                        ShortcutTile(state, rows[i].first, rows[i].second)
-                        ShortcutTile(state, rows[i + 1].first, rows[i + 1].second)
+                        ShortcutTile(backdrop, state, rows[i].first, rows[i].second)
+                        ShortcutTile(backdrop, state, rows[i + 1].first, rows[i + 1].second)
                     }
                 }
                 Text(state.footnote, color = MUTED, fontSize = 10.sp, modifier = Modifier.padding(top = 10.dp))
@@ -245,11 +247,12 @@ private fun HeaderAction(
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .clickable(onClick = onClick)) {
-        GenTvGlassPanel(
+        GenTvOrSurface(
             backdrop = backdrop,
             radius = 18.dp,
             focused = focused,
             style = state.style(18),
+            shape = CircleShape,
             modifier = Modifier.size(36.dp),
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -263,17 +266,48 @@ private fun HeaderAction(
 
 @Composable
 private fun ShortcutTile(
+    backdrop: GraphicsLayer,
     state: HomeState,
     info: Triple<Int, String, String>,
     action: () -> Unit,
 ) {
-    GenTvPillRow(
-        title = info.second,
-        subtitle = info.third,
-        modifier = Modifier.width(195.dp).heightIn(min = 62.dp),
-        leadingIcon = { ink, _ -> IconGlyph(info.first, ink, Modifier.size(22.dp)) },
-        onClick = { state.showPanel = false; action() },
-    )
+    var focused by remember { mutableStateOf(false) }
+    val mod = Modifier
+        .heightIn(min = 62.dp)
+        .width(195.dp)
+        .onFocusChanged { focused = it.isFocused }
+        .clickable { state.showPanel = false; action() }
+
+    if (V.isFrosted()) {
+        GenTvPillRow(
+            title = info.second,
+            subtitle = info.third,
+            modifier = Modifier.width(195.dp).heightIn(min = 62.dp),
+            leadingIcon = { ink, _ -> IconGlyph(info.first, ink, Modifier.size(22.dp)) },
+            onClick = { state.showPanel = false; action() },
+        )
+    } else {
+        GenTvOrSurface(
+            backdrop = backdrop,
+            radius = 16.dp,
+            style = state.style(16),
+            focused = focused,
+            modifier = mod,
+        ) {
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconGlyph(info.first, TEXT, Modifier.size(22.dp))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(info.second, color = TEXT, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(2.dp))
+                    Text(info.third, color = DIM, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -282,7 +316,7 @@ internal fun MemoryPanel(backdrop: GraphicsLayer, state: HomeState, firstFocus: 
     val end = (state.edge + 3 * 39).dp
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().background(Color(0x8C000000)).clickable { state.hideMemPanel() })
-        GenTvGlassPanel(
+        GenTvOrSurface(
             backdrop = backdrop,
             radius = 20.dp,
             style = state.style(20, 0.6f),
@@ -343,7 +377,7 @@ internal fun MemoryPanel(backdrop: GraphicsLayer, state: HomeState, firstFocus: 
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     var freeFocused by remember { mutableStateOf(false) }
-                    GenTvGlassPanel(backdrop, radius = 12.dp, focused = freeFocused, style = state.style(12, 0.85f),
+                    GenTvOrSurface(backdrop, radius = 12.dp, focused = freeFocused, style = state.style(12, 0.85f),
                         modifier = Modifier
                             .focusRequester(firstFocus)
                             .onFocusChanged { freeFocused = it.isFocused }
@@ -352,7 +386,7 @@ internal fun MemoryPanel(backdrop: GraphicsLayer, state: HomeState, firstFocus: 
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
                     }
                     var closeFocused by remember { mutableStateOf(false) }
-                    GenTvGlassPanel(backdrop, radius = 12.dp, focused = closeFocused, style = state.style(12, 0.85f),
+                    GenTvOrSurface(backdrop, radius = 12.dp, focused = closeFocused, style = state.style(12, 0.85f),
                         modifier = Modifier
                             .onFocusChanged { closeFocused = it.isFocused }
                             .clickable { state.hideMemPanel() }) {
@@ -380,7 +414,7 @@ internal fun GetStartedDialog(backdrop: GraphicsLayer, state: HomeState, focus: 
         try { f.requestFocus() } catch (_: Throwable) {}
     }
     Box(Modifier.fillMaxSize().background(Color(0xB3000000))) {
-        GenTvGlassPanel(
+        GenTvOrSurface(
             backdrop = backdrop,
             radius = 20.dp,
             style = state.style(20, 0.65f),
@@ -401,7 +435,7 @@ internal fun GetStartedDialog(backdrop: GraphicsLayer, state: HomeState, focus: 
                 Spacer(Modifier.height(20.dp))
                 Row(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
                     var laterFocused by remember { mutableStateOf(false) }
-                    GenTvGlassPanel(backdrop, radius = 12.dp, focused = laterFocused, style = state.style(12, 0.85f),
+                    GenTvOrSurface(backdrop, radius = 12.dp, focused = laterFocused, style = state.style(12, 0.85f),
                         modifier = Modifier
                             .onFocusChanged { laterFocused = it.isFocused }
                             .clickable { state.dismissGetStarted(false) }) {
@@ -410,7 +444,7 @@ internal fun GetStartedDialog(backdrop: GraphicsLayer, state: HomeState, focus: 
                     }
                     Spacer(Modifier.width(12.dp))
                     var doneFocused by remember { mutableStateOf(false) }
-                    GenTvGlassPanel(backdrop, radius = 12.dp, focused = doneFocused, style = state.style(12, 0.85f),
+                    GenTvOrSurface(backdrop, radius = 12.dp, focused = doneFocused, style = state.style(12, 0.85f),
                         modifier = Modifier
                             .focusRequester(doneFocus)
                             .onFocusChanged { doneFocused = it.isFocused }
@@ -435,7 +469,7 @@ private fun SetupStep(
     focus: FocusRequester,
     action: () -> Unit,
 ) {
-    GenTvGlassPanel(
+    GenTvOrSurface(
         backdrop = backdrop,
         radius = 14.dp,
         style = state.style(14, 0.8f),
@@ -453,7 +487,7 @@ private fun SetupStep(
             Text(body, color = DIM, fontSize = 11.sp)
             Spacer(Modifier.height(10.dp))
             var focused by remember { mutableStateOf(false) }
-            GenTvGlassPanel(backdrop, radius = 10.dp, focused = focused, style = state.style(10, 0.85f),
+            GenTvOrSurface(backdrop, radius = 10.dp, focused = focused, style = state.style(10, 0.85f),
                 modifier = Modifier
                     .focusRequester(focus)
                     .onFocusChanged { focused = it.isFocused }

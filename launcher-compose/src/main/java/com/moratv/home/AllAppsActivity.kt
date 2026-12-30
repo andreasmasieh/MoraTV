@@ -27,8 +27,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.moratv.glass.GenTvGlassTile
-import com.moratv.glass.GenTvGlassPanel
 import com.moratv.glass.GlassBackdrop
 import com.moratv.glass.GlassStyle
 import com.moratv.glass.rememberGlassBackdrop
@@ -62,7 +60,7 @@ private fun AllAppsScreen(onBack: () -> Unit) {
         }
         Column(Modifier.fillMaxSize().padding(48.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                GenTvGlassPanel(backdrop, radius = 14.dp, focused = focused == "back", style = GlassStyle(cornerRadius = 14.dp),
+                GenTvOrSurface(backdrop, radius = 14.dp, focused = focused == "back", style = GlassStyle(cornerRadius = 14.dp),
                     modifier = Modifier.onFocusChanged { if (it.isFocused) focused = "back" }.clickable { onBack() }) {
                     Text("Back", color = Color.White, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
                 }
@@ -73,7 +71,7 @@ private fun AllAppsScreen(onBack: () -> Unit) {
             LazyVerticalGrid(columns = GridCells.Adaptive(180.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 itemsIndexed(apps, key = { _, a -> a.pkg ?: a.label ?: "app" }) { i, app ->
                     val id = "app-$i"
-                    GenTvGlassTile(
+                    GenTvOrTile(
                         backdrop = backdrop,
                         focused = focused == id,
                         radius = 14.dp,

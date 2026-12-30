@@ -46,8 +46,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import android.view.KeyEvent as AKeyEvent
 import android.widget.ImageView
-import com.moratv.glass.GenTvGlassPanel
-import com.moratv.glass.GenTvGlassTile
 import com.moratv.glass.GlassStyle
 import com.moratv.glass.GlowingRimGlassCard
 import kotlinx.coroutines.Dispatchers
@@ -222,6 +220,7 @@ internal fun ContinueTile(
         if (s.isNullOrEmpty() && item.pkg != null) s = Apps.label(context.applicationContext, item.pkg)
         s ?: "Movie"
     }
+    val pillShape = RoundedCornerShape(27.dp)
     val accent = Color(state.accent)
     val mod = Modifier
         .height(54.dp)
@@ -231,11 +230,12 @@ internal fun ContinueTile(
         .dpadLongPress(onLongClick)
         .combinedClickable(onClick = onClick, onLongClick = onLongClick)
 
-    GenTvGlassPanel(
+    GenTvOrSurface(
         backdrop = backdrop,
         radius = 27.dp,
         style = state.style(27),
         focused = focused,
+        shape = pillShape,
         modifier = mod,
     ) {
         Row(Modifier.fillMaxHeight().padding(start = 6.dp, end = 17.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -395,10 +395,10 @@ internal fun AppTile(
         .dpadLongPress(onLongClick)
         .combinedClickable(onClick = onClick, onLongClick = onLongClick)
 
-    GenTvGlassTile(
+    GenTvOrTile(
         backdrop = backdrop,
-        focused = focused,
         radius = 12.dp,
+        focused = focused,
         style = state.style(12),
         showEdge = false,
         modifier = mod,
@@ -483,10 +483,10 @@ internal fun AddonPosterTile(
         .onFocusChanged { if (it.isFocused) onFocus() }
         .clickable(onClick = onClick)
 
-    GenTvGlassTile(
+    GenTvOrTile(
         backdrop = backdrop,
-        focused = focused,
         radius = 6.dp,
+        focused = focused,
         style = state.style(6, 0.9f),
         showEdge = false,
         modifier = mod,

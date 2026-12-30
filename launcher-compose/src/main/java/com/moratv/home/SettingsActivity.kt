@@ -206,24 +206,8 @@ private fun SettingsScreen(
                 )
         )
 
-        // Right-side drawer panel rendered as a Gen TV glass slab.
-        GenTvGlassPanel(
-            backdrop = null,
-            radius = 20.dp,
-            style = GlassStyle(
-                tint = panelBg,
-                edge = Color.Transparent,
-                focusedEdge = Color.Transparent,
-                blurRadius = 30.dp,
-                refraction = if (V.isLiquid) 0.045f else 0f,
-                depth = if (V.isLiquid) 28.dp else 0.dp,
-            ),
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .padding(top = 12.dp, bottom = 12.dp, end = 18.dp)
-                .width(440.dp)
-                .fillMaxHeight(),
-        ) {
+        // Right-side drawer panel.
+        val panelColumn: @Composable () -> Unit = {
             Column(
                 Modifier
                     .fillMaxSize()
@@ -736,6 +720,47 @@ private fun SettingsScreen(
                 Spacer(Modifier.height(16.dp))
             }
         }
+        if (V.isFrosted()) {
+            GenTvGlassPanel(
+                backdrop = null,
+                radius = 20.dp,
+                style = GlassStyle(
+                    tint = panelBg,
+                    edge = Color.Transparent,
+                    focusedEdge = Color.Transparent,
+                    blurRadius = 30.dp,
+                    refraction = if (V.isLiquid) 0.045f else 0f,
+                    depth = if (V.isLiquid) 28.dp else 0.dp,
+                ),
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(top = 12.dp, bottom = 12.dp, end = 18.dp)
+                    .width(440.dp)
+                    .fillMaxHeight(),
+            ) {
+                panelColumn()
+            }
+        } else {
+            val panelShape = RoundedCornerShape(20.dp)
+            Box(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(top = 12.dp, bottom = 12.dp, end = 18.dp)
+                    .width(440.dp)
+                    .fillMaxHeight()
+                    .clip(panelShape)
+                    .background(panelBg, panelShape)
+                    .border(
+                        1.dp,
+                        if (V.isGlass) Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.22f))
+                        ) else Brush.linearGradient(listOf(GLASS_LINE, GLASS_LINE)),
+                        panelShape
+                    )
+            ) {
+                panelColumn()
+            }
+        }
 
         if (showHiddenApps) {
             val hidden = remember(showHiddenApps, refreshTick) { hiddenHomeApps(context) }
@@ -867,19 +892,72 @@ private fun SectionHeaderRow(title: String, iconType: Int, accent: Color) {
 private fun ChoiceSettingRow(
     title: String,
     value: String,
-    @Suppress("UNUSED_PARAMETER") accent: Color,
+    accent: Color,
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
     onStep: (Int) -> Unit,
 ) {
-    GenTvPillRow(
-        title = title,
-        value = value,
-        enabled = enabled,
-        stepper = true,
-        onStep = onStep,
-        modifier = modifier.padding(bottom = 7.dp),
-    )
+    if (V.isFrosted()) {
+        GenTvPillRow(
+            title = title,
+            value = value,
+            enabled = enabled,
+            stepper = true,
+            onStep = onStep,
+            modifier = modifier.padding(bottom = 7.dp),
+        )
+    } else {
+        var focused by remember { mutableStateOf(false) }
+        val activeFocus = enabled && focused
+        val shape = RoundedCornerShape(14.dp)
+        val bg = if (activeFocus) accent.copy(alpha = 0.25f) else Color(0x0DFFFFFF)
+        val border = if (activeFocus) accent else Color.Transparent
+        Row(
+            modifier
+                .fillMaxWidth()
+                .padding(bottom = 7.dp)
+                .then(
+                    if (enabled) {
+                        Modifier
+                            .clip(shape)
+                            .onFocusChanged { focused = it.isFocused }
+                            .onPreviewKeyEvent { e ->
+                                val native = e.nativeKeyEvent
+                                if (native.action == KeyEvent.ACTION_DOWN) {
+                                    when (native.keyCode) {
+                                        KeyEvent.KEYCODE_DPAD_LEFT -> { onStep(-1); true }
+                                        KeyEvent.KEYCODE_DPAD_RIGHT -> { onStep(1); true }
+                                        else -> false
+                                    }
+                                } else false
+                            }
+                            .background(bg, shape)
+                            .border(1.5.dp, border, shape)
+                            .clickable { onStep(1) }
+                    } else {
+                        Modifier
+                            .clip(shape)
+                            .background(bg, shape)
+                            .border(1.5.dp, border, shape)
+                    }
+                )
+                .padding(horizontal = 15.dp, vertical = 11.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, color = if (enabled) Color.White else Color(0x66FFFFFF), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(
+                if (activeFocus) "‹  $value  ›" else value,
+                color = when {
+                    !enabled -> Color(0x55FFFFFF)
+                    activeFocus -> Color.White
+                    else -> Color(0xB3FFFFFF)
+                },
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+    }
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -1091,17 +1169,56 @@ private fun ActionSettingRow(
     title: String,
     subtitle: String? = null,
     value: String,
-    @Suppress("UNUSED_PARAMETER") accent: Color,
+    accent: Color,
     onClick: () -> Unit,
 ) {
-    GenTvPillRow(
-        title = title,
-        subtitle = subtitle,
-        value = value,
-        chevron = value.isEmpty(),
-        modifier = Modifier.padding(bottom = 7.dp),
-        onClick = onClick,
-    )
+    if (V.isFrosted()) {
+        GenTvPillRow(
+            title = title,
+            subtitle = subtitle,
+            value = value,
+            chevron = value.isEmpty(),
+            modifier = Modifier.padding(bottom = 7.dp),
+            onClick = onClick,
+        )
+    } else {
+        var focused by remember { mutableStateOf(false) }
+        val shape = RoundedCornerShape(14.dp)
+        val bg = if (focused) accent.copy(alpha = 0.25f) else Color(0x0DFFFFFF)
+        val border = if (focused) accent else Color.Transparent
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(bottom = 7.dp)
+                .clip(shape)
+                .onFocusChanged { focused = it.isFocused }
+                .background(bg, shape)
+                .border(1.5.dp, border, shape)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 15.dp, vertical = 11.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                if (!subtitle.isNullOrEmpty()) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(subtitle, color = Color(0x99FFFFFF), fontSize = 10.sp)
+                }
+            }
+            if (value.isNotEmpty()) {
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    value,
+                    color = if (focused) Color.White else Color(0xB3FFFFFF),
+                    fontSize = 11.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 180.dp),
+                )
+            }
+        }
+    }
 }
 
 @Composable
