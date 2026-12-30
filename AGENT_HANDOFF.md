@@ -7,9 +7,9 @@
 ## Current Goal
 
 Theme mapping:
-- Classic: use the default UI ported from Horizon Home Launcher.
-- Liquid Glass: use the liquid glass UI.
-- Frosted Glass: use the Gen TV OS UI.
+- Classic: use the default homepage UI ported from Horizon Home Launcher.
+- Liquid Glass: use the liquid glass homepage UI.
+- Frosted Glass: use the Gen TV OS homepage UI.
 
 The Gen TV OS glass UI is applied only in the Frosted Glass theme.
 
