@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.moratv.glass.GenTvGlassTile
 import com.moratv.glass.GlassBackdrop
 import com.moratv.glass.GlassStyle
 import com.moratv.glass.GlassSurface
@@ -72,10 +73,16 @@ private fun AllAppsScreen(onBack: () -> Unit) {
             LazyVerticalGrid(columns = GridCells.Adaptive(180.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 itemsIndexed(apps, key = { _, a -> a.pkg ?: a.label ?: "app" }) { i, app ->
                     val id = "app-$i"
-                    GlassSurface(backdrop, focused = focused == id, style = GlassStyle(cornerRadius = 14.dp, tint = Color(0x66363B46)),
+                    GenTvGlassTile(
+                        backdrop = backdrop,
+                        focused = focused == id,
+                        radius = 14.dp,
+                        style = GlassStyle(cornerRadius = 14.dp, tint = Color(0x66363B46)),
+                        showEdge = false,
                         modifier = Modifier.height(72.dp)
                             .onFocusChanged { if (it.isFocused) focused = id }
-                            .combinedClickable(onClick = { Apps.launch(context, app) }, onLongClick = { menuFor = app })) {
+                            .combinedClickable(onClick = { Apps.launch(context, app) }, onLongClick = { menuFor = app }),
+                    ) {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
                             Text(app.label ?: app.pkg ?: "App", color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp), maxLines = 1)
                         }

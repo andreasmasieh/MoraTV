@@ -27,6 +27,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.moratv.glass.GenTvGlassPanel
+import com.moratv.glass.GenTvPillRow
 import com.moratv.glass.GlassSurface
 import java.util.Date
 
@@ -179,8 +181,9 @@ internal fun ShortcutPanel(backdrop: GraphicsLayer, state: HomeState, firstFocus
     val top = (26 + (state.edge - 48) / 2 + 34 + 6).dp
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().background(Color(0x66000000)).clickable { state.showPanel = false })
-        GlassSurface(
+        GenTvGlassPanel(
             backdrop = backdrop,
+            radius = 22.dp,
             style = state.style(22, 0.55f),
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -219,8 +222,8 @@ internal fun ShortcutPanel(backdrop: GraphicsLayer, state: HomeState, firstFocus
                 )
                 for (i in rows.indices step 2) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
-                        ShortcutTile(backdrop, state, rows[i].first, rows[i].second)
-                        ShortcutTile(backdrop, state, rows[i + 1].first, rows[i + 1].second)
+                        ShortcutTile(state, rows[i].first, rows[i].second)
+                        ShortcutTile(state, rows[i + 1].first, rows[i + 1].second)
                     }
                 }
                 Text(state.footnote, color = MUTED, fontSize = 10.sp, modifier = Modifier.padding(top = 10.dp))
@@ -262,37 +265,17 @@ private fun HeaderAction(
 
 @Composable
 private fun ShortcutTile(
-    backdrop: GraphicsLayer,
     state: HomeState,
     info: Triple<Int, String, String>,
     action: () -> Unit,
 ) {
-    var focused by remember { mutableStateOf(false) }
-    val mod = Modifier
-        .heightIn(min = 62.dp)
-        .width(195.dp)
-        .onFocusChanged { focused = it.isFocused }
-        .clickable { state.showPanel = false; action() }
-
-    GlassSurface(
-        backdrop = backdrop,
-        focused = focused,
-        style = state.style(16),
-        modifier = mod,
-    ) {
-        Row(
-            Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconGlyph(info.first, TEXT, Modifier.size(22.dp))
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(info.second, color = TEXT, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(2.dp))
-                Text(info.third, color = DIM, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
+    GenTvPillRow(
+        title = info.second,
+        subtitle = info.third,
+        modifier = Modifier.width(195.dp).heightIn(min = 62.dp),
+        leadingIcon = { ink, _ -> IconGlyph(info.first, ink, Modifier.size(22.dp)) },
+        onClick = { state.showPanel = false; action() },
+    )
 }
 
 @Composable
@@ -301,8 +284,9 @@ internal fun MemoryPanel(backdrop: GraphicsLayer, state: HomeState, firstFocus: 
     val end = (state.edge + 3 * 39).dp
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().background(Color(0x8C000000)).clickable { state.hideMemPanel() })
-        GlassSurface(
+        GenTvGlassPanel(
             backdrop = backdrop,
+            radius = 20.dp,
             style = state.style(20, 0.6f),
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -398,8 +382,9 @@ internal fun GetStartedDialog(backdrop: GraphicsLayer, state: HomeState, focus: 
         try { f.requestFocus() } catch (_: Throwable) {}
     }
     Box(Modifier.fillMaxSize().background(Color(0xB3000000))) {
-        GlassSurface(
+        GenTvGlassPanel(
             backdrop = backdrop,
+            radius = 20.dp,
             style = state.style(20, 0.65f),
             modifier = Modifier
                 .align(Alignment.Center)
@@ -452,8 +437,9 @@ private fun SetupStep(
     focus: FocusRequester,
     action: () -> Unit,
 ) {
-    GlassSurface(
+    GenTvGlassPanel(
         backdrop = backdrop,
+        radius = 14.dp,
         style = state.style(14, 0.8f),
         modifier = Modifier.fillMaxWidth()
     ) {
