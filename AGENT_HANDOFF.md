@@ -6,7 +6,12 @@
 
 ## Current Goal
 
-The Gen TV OS glass UI is applied only when the Frosted Glass theme is active. Classic and Liquid Glass must keep using their own existing settings.
+Theme mapping:
+- Classic: use the default UI ported from Horizon Home Launcher.
+- Liquid Glass: use the liquid glass UI.
+- Frosted Glass: use the Gen TV OS UI.
+
+The Gen TV OS glass UI is applied only in the Frosted Glass theme.
 
 ## Completed Changes
 
