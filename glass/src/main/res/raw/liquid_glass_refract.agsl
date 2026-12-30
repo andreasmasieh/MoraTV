@@ -1,0 +1,37 @@
+uniform shader backdrop;
+uniform float2 resolution;
+uniform float2 pillOrigin;
+uniform float2 pillSize;
+uniform float cornerRadius;
+uniform float refractionStrength;
+uniform float dispersion;
+
+float sdRoundRect(float2 p, float2 halfSize, float r) {
+    float2 q = abs(p) - halfSize + r;
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+half4 main(float2 fragCoord) {
+    float2 halfSize = pillSize * 0.5;
+    float2 center = pillOrigin + halfSize;
+    float2 p = fragCoord - center;
+
+    float sdf = sdRoundRect(p, halfSize, min(cornerRadius, min(halfSize.x, halfSize.y)));
+
+    // Normal approximation from finite differences on the SDF
+    float2 eps = float2(1.5, 0.0);
+    float nx = sdRoundRect(p + eps.xy, halfSize, cornerRadius) - sdRoundRect(p - eps.xy, halfSize, cornerRadius);
+    float ny = sdRoundRect(p + eps.yx, halfSize, cornerRadius) - sdRoundRect(p - eps.yx, halfSize, cornerRadius);
+    float2 normal = length(float2(nx, ny)) > 0.0001 ? normalize(float2(nx, ny)) : float2(0.0);
+
+    // Stronger bend right inside the border, fading toward the center
+    float rimMask = 1.0 - smoothstep(-max(pillSize.y * 0.45, 24.0), 0.0, sdf);
+    float2 offset = -normal * refractionStrength * rimMask;
+
+    // Subtle chromatic dispersion on the bent rays
+    float r = backdrop.eval(fragCoord + offset * (1.0 + dispersion)).r;
+    float g = backdrop.eval(fragCoord + offset).g;
+    float b = backdrop.eval(fragCoord + offset * (1.0 - dispersion)).b;
+
+    return half4(r, g, b, 1.0);
+}

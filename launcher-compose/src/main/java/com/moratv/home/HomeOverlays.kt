@@ -117,25 +117,29 @@ private fun TopPill(
 ) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(radius.dp)
-    val accent = Color(state.accent)
-    val bg = if (focused) accent.copy(alpha = 0.30f) else GLASS_FILL
-    val border = if (focused) accent else GLASS_LINE
-    Row(
-        modifier = Modifier
-            .height(height)
-            .onFocusChanged {
-                focused = it.isFocused
-                if (it.isFocused) onTopFocus()
-                onFocus?.invoke(it.isFocused)
-            }
-            .background(bg, shape)
-            .border(1.dp, border, shape)
-            .clickable(onClick = onClick)
-            .padding(start = startPad, end = endPad),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-        content = content
-    )
+    val mod = Modifier
+        .height(height)
+        .onFocusChanged {
+            focused = it.isFocused
+            if (it.isFocused) onTopFocus()
+            onFocus?.invoke(it.isFocused)
+        }
+        .clickable(onClick = onClick)
+
+    GlassSurface(
+        backdrop = backdrop,
+        focused = focused,
+        style = state.style(radius),
+        shape = shape,
+        modifier = mod,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxHeight().padding(start = startPad, end = endPad),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            content = content
+        )
+    }
 }
 
 @Composable
@@ -148,19 +152,24 @@ private fun RoundIcon(
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val accent = Color(state.accent)
-    val bg = if (focused) accent.copy(alpha = 0.30f) else GLASS_FILL
-    val border = if (focused) accent else GLASS_LINE
-    Box(
-        modifier = Modifier
-            .size(30.dp)
-            .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() }
-            .background(bg, CircleShape)
-            .border(1.dp, border, CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
+    val mod = Modifier
+        .size(30.dp)
+        .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() }
+        .clickable(onClick = onClick)
+
+    GlassSurface(
+        backdrop = backdrop,
+        focused = focused,
+        style = state.style(15),
+        shape = CircleShape,
+        modifier = mod,
     ) {
-        IconGlyph(iconType, TEXT, Modifier.size(15.dp))
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            IconGlyph(iconType, TEXT, Modifier.size(15.dp))
+        }
     }
 }
 
@@ -170,51 +179,52 @@ internal fun ShortcutPanel(backdrop: GraphicsLayer, state: HomeState, firstFocus
     val top = (26 + (state.edge - 48) / 2 + 34 + 6).dp
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().background(Color(0x66000000)).clickable { state.showPanel = false })
-        Column(
-            Modifier
+        GlassSurface(
+            backdrop = backdrop,
+            style = state.style(22, 0.55f),
+            modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = top, end = edge)
                 .width(440.dp)
-                .background(Color(0xF0161922), RoundedCornerShape(22.dp))
-                .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(22.dp))
-                .padding(horizontal = 20.dp, vertical = 18.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 16.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text(DateFormat.format("EEE, MMM d", Date()).toString(), color = DIM, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    Spacer(Modifier.height(2.dp))
-                    Text(state.clock, color = TEXT, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 16.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(DateFormat.format("EEE, MMM d", Date()).toString(), color = DIM, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Spacer(Modifier.height(2.dp))
+                        Text(state.clock, color = TEXT, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    }
+                    HeaderAction(backdrop, state, Icon.GEAR, "All settings", firstFocus) {
+                        state.showPanel = false
+                        state.openProjectorSettings()
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    HeaderAction(backdrop, state, Icon.PERSON, "Account") {
+                        state.showPanel = false
+                        state.openSetting(Settings.ACTION_SYNC_SETTINGS)
+                    }
                 }
-                HeaderAction(backdrop, state, Icon.GEAR, "All settings", firstFocus) {
-                    state.showPanel = false
-                    state.openProjectorSettings()
+                val rows = listOf(
+                    Triple(Icon.PICTURE, "Screensaver", "Ambient mode") to { state.launchScreensaver() },
+                    Triple(Icon.WIFI, "Wi-Fi", state.wifiLabel) to { state.openSetting(Settings.ACTION_WIFI_SETTINGS) },
+                    Triple(Icon.INPUT, "Google Home", "Home preview") to { state.openHdmi() },
+                    Triple(Icon.ACCESS, "Accessibility", "System access") to { state.openSetting(Settings.ACTION_ACCESSIBILITY_SETTINGS) },
+                    Triple(Icon.SOUND, "Audio output", "External Device") to { state.openSetting(Settings.ACTION_SOUND_SETTINGS) },
+                    Triple(Icon.BLUETOOTH, "Bluetooth", "Devices & remotes") to { state.openSetting(Settings.ACTION_BLUETOOTH_SETTINGS) },
+                    Triple(Icon.BELL, "Notifications", "App alerts") to { state.openSetting("android.settings.APP_NOTIFICATION_SETTINGS") },
+                    Triple(Icon.SLIDERS, "MoraTV", "Customise launcher") to {
+                        state.showPanel = false
+                        state.activity.startActivity(Intent(state.activity, SettingsActivity::class.java))
+                    }
+                )
+                for (i in rows.indices step 2) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
+                        ShortcutTile(backdrop, state, rows[i].first, rows[i].second)
+                        ShortcutTile(backdrop, state, rows[i + 1].first, rows[i + 1].second)
+                    }
                 }
-                Spacer(Modifier.width(14.dp))
-                HeaderAction(backdrop, state, Icon.PERSON, "Account") {
-                    state.showPanel = false
-                    state.openSetting(Settings.ACTION_SYNC_SETTINGS)
-                }
+                Text(state.footnote, color = MUTED, fontSize = 10.sp, modifier = Modifier.padding(top = 10.dp))
             }
-            val rows = listOf(
-                Triple(Icon.PICTURE, "Screensaver", "Ambient mode") to { state.launchScreensaver() },
-                Triple(Icon.WIFI, "Wi-Fi", state.wifiLabel) to { state.openSetting(Settings.ACTION_WIFI_SETTINGS) },
-                Triple(Icon.INPUT, "Google Home", "Home preview") to { state.openHdmi() },
-                Triple(Icon.ACCESS, "Accessibility", "System access") to { state.openSetting(Settings.ACTION_ACCESSIBILITY_SETTINGS) },
-                Triple(Icon.SOUND, "Audio output", "External Device") to { state.openSetting(Settings.ACTION_SOUND_SETTINGS) },
-                Triple(Icon.BLUETOOTH, "Bluetooth", "Devices & remotes") to { state.openSetting(Settings.ACTION_BLUETOOTH_SETTINGS) },
-                Triple(Icon.BELL, "Notifications", "App alerts") to { state.openSetting("android.settings.APP_NOTIFICATION_SETTINGS") },
-                Triple(Icon.SLIDERS, "MoraTV", "Customise launcher") to {
-                    state.showPanel = false
-                    state.activity.startActivity(Intent(state.activity, SettingsActivity::class.java))
-                }
-            )
-            for (i in rows.indices step 2) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
-                    ShortcutTile(backdrop, state, rows[i].first, rows[i].second)
-                    ShortcutTile(backdrop, state, rows[i + 1].first, rows[i + 1].second)
-                }
-            }
-            Text(state.footnote, color = MUTED, fontSize = 10.sp, modifier = Modifier.padding(top = 10.dp))
         }
     }
 }
@@ -234,9 +244,16 @@ private fun HeaderAction(
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .clickable(onClick = onClick)) {
-        Box(Modifier.size(36.dp).background(if (focused) Color(state.accent).copy(alpha = 0.3f) else Color(0x1FFFFFFF),
-            CircleShape), contentAlignment = Alignment.Center) {
-            IconGlyph(icon, TEXT, Modifier.size(20.dp))
+        GlassSurface(
+            backdrop = backdrop,
+            focused = focused,
+            style = state.style(18),
+            shape = CircleShape,
+            modifier = Modifier.size(36.dp),
+        ) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                IconGlyph(icon, TEXT, Modifier.size(20.dp))
+            }
         }
         Spacer(Modifier.height(4.dp))
         Text(label, color = DIM, fontSize = 10.sp, fontWeight = FontWeight.Medium)
@@ -251,23 +268,29 @@ private fun ShortcutTile(
     action: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    Row(
-        Modifier
-            .heightIn(min = 62.dp)
-            .width(195.dp)
-            .onFocusChanged { focused = it.isFocused }
-            .clickable { state.showPanel = false; action() }
-            .background(if (focused) Color(state.accent).copy(alpha = 0.3f) else Color(0x14FFFFFF), RoundedCornerShape(16.dp))
-            .border(1.dp, if (focused) Color(state.accent) else Color(0x24FFFFFF), RoundedCornerShape(16.dp))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val mod = Modifier
+        .heightIn(min = 62.dp)
+        .width(195.dp)
+        .onFocusChanged { focused = it.isFocused }
+        .clickable { state.showPanel = false; action() }
+
+    GlassSurface(
+        backdrop = backdrop,
+        focused = focused,
+        style = state.style(16),
+        modifier = mod,
     ) {
-        IconGlyph(info.first, TEXT, Modifier.size(22.dp))
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(info.second, color = TEXT, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(2.dp))
-            Text(info.third, color = DIM, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconGlyph(info.first, TEXT, Modifier.size(22.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(info.second, color = TEXT, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(2.dp))
+                Text(info.third, color = DIM, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
@@ -278,83 +301,84 @@ internal fun MemoryPanel(backdrop: GraphicsLayer, state: HomeState, firstFocus: 
     val end = (state.edge + 3 * 39).dp
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().background(Color(0x8C000000)).clickable { state.hideMemPanel() })
-        Column(
-            Modifier
+        GlassSurface(
+            backdrop = backdrop,
+            style = state.style(20, 0.6f),
+            modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = top, end = end)
                 .width(330.dp)
-                .background(Color(0xF8171A24), RoundedCornerShape(20.dp))
-                .border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(20.dp))
-                .padding(16.dp)
         ) {
-            Text("Memory", color = TEXT, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            val st = state.memStats
-            val sub = if (st == null) "Checking…" else MemStats.mb(st.availKb) + " free of " + MemStats.mb(st.totalKb)
-            Text(sub, color = DIM, fontSize = 11.sp)
-            Spacer(Modifier.height(10.dp))
-
-            if (st != null) {
-                val used = (1f - st.availKb / st.totalKb.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
-                val fillColor = if (used > 0.85f) Color(0xFFFF6B5C) else Color(state.accent)
-                Box(Modifier.fillMaxWidth().height(5.dp).background(Color(0x33FFFFFF), RoundedCornerShape(3.dp))) {
-                    Box(Modifier.fillMaxWidth(used).fillMaxHeight().background(fillColor, RoundedCornerShape(3.dp)))
-                }
+            Column(Modifier.padding(16.dp)) {
+                Text("Memory", color = TEXT, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                val st = state.memStats
+                val sub = if (st == null) "Checking…" else MemStats.mb(st.availKb) + " free of " + MemStats.mb(st.totalKb)
+                Text(sub, color = DIM, fontSize = 11.sp)
                 Spacer(Modifier.height(10.dp))
-            }
 
-            if (st == null) {
-                Text(state.memNote ?: "Loading memory.", color = DIM, fontSize = 11.sp)
-            } else if (st.noPermission) {
-                val msg = when (AdbLocal.state) {
-                    "waiting" -> "On screen now: “Allow network debugging?” — tick Always allow and choose Allow. MoraTV only uses it to read memory and close background apps."
-                    "denied" -> "Permission was declined. Open this again to get the prompt back."
-                    else -> "Network debugging is off on the projector, so per-app memory can't be read. Turn it on in Developer options to see it here."
+                if (st != null) {
+                    val used = (1f - st.availKb / st.totalKb.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+                    val fillColor = if (used > 0.85f) Color(0xFFFF6B5C) else Color(state.accent)
+                    Box(Modifier.fillMaxWidth().height(5.dp).background(Color(0x33FFFFFF), RoundedCornerShape(3.dp))) {
+                        Box(Modifier.fillMaxWidth(used).fillMaxHeight().background(fillColor, RoundedCornerShape(3.dp)))
+                    }
+                    Spacer(Modifier.height(10.dp))
                 }
-                Text(msg, color = DIM, fontSize = 10.sp)
-            } else {
-                Text("USING THE MOST", color = Color(0x99FFFFFF), fontSize = 8.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(6.dp))
-                val apps = (st.apps ?: emptyList()).sortedByDescending { it.kb }.take(7)
-                val max = apps.firstOrNull()?.kb?.coerceAtLeast(1L) ?: 1L
-                for (a in apps) {
-                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text((a.label ?: a.pkg ?: "App") + if (a.self) " (this home screen)" else "", color = TEXT, fontSize = 10.sp, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        Box(Modifier.width(60.dp).height(4.dp).background(Color.Transparent)) {
-                            val w = (a.kb.toFloat() / max.toFloat()).coerceIn(0.03f, 1f)
-                            Box(Modifier.fillMaxWidth(w).fillMaxHeight()
-                                .background(if (a.system) Color(0x59FFFFFF) else Color(state.accent), RoundedCornerShape(2.dp)))
+
+                if (st == null) {
+                    Text(state.memNote ?: "Loading memory.", color = DIM, fontSize = 11.sp)
+                } else if (st.noPermission) {
+                    val msg = when (AdbLocal.state) {
+                        "waiting" -> "On screen now: “Allow network debugging?” — tick Always allow and choose Allow. MoraTV only uses it to read memory and close background apps."
+                        "denied" -> "Permission was declined. Open this again to get the prompt back."
+                        else -> "Network debugging is off on the projector, so per-app memory can't be read. Turn it on in Developer options to see it here."
+                    }
+                    Text(msg, color = DIM, fontSize = 10.sp)
+                } else {
+                    Text("USING THE MOST", color = Color(0x99FFFFFF), fontSize = 8.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(6.dp))
+                    val apps = (st.apps ?: emptyList()).sortedByDescending { it.kb }.take(7)
+                    val max = apps.firstOrNull()?.kb?.coerceAtLeast(1L) ?: 1L
+                    for (a in apps) {
+                        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text((a.label ?: a.pkg ?: "App") + if (a.self) " (this home screen)" else "", color = TEXT, fontSize = 10.sp, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Box(Modifier.width(60.dp).height(4.dp).background(Color.Transparent)) {
+                                val w = (a.kb.toFloat() / max.toFloat()).coerceIn(0.03f, 1f)
+                                Box(Modifier.fillMaxWidth(w).fillMaxHeight()
+                                    .background(if (a.system) Color(0x59FFFFFF) else Color(state.accent), RoundedCornerShape(2.dp)))
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Text(MemStats.mb(a.kb), color = Color(0xBFF4F5F7), fontSize = 10.sp, modifier = Modifier.width(52.dp))
                         }
-                        Spacer(Modifier.width(8.dp))
-                        Text(MemStats.mb(a.kb), color = Color(0xBFF4F5F7), fontSize = 10.sp, modifier = Modifier.width(52.dp))
                     }
                 }
-            }
 
-            val foot = state.memNote ?: "OK closes background apps you aren't using · grey = Android itself"
-            Spacer(Modifier.height(10.dp))
-            Text(foot, color = if (state.memNote != null) Color(state.accent) else Color(0x80F4F5F7), fontSize = 9.sp)
+                val foot = state.memNote ?: "OK closes background apps you aren't using · grey = Android itself"
+                Spacer(Modifier.height(10.dp))
+                Text(foot, color = if (state.memNote != null) Color(state.accent) else Color(0x80F4F5F7), fontSize = 9.sp)
 
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                var freeFocused by remember { mutableStateOf(false) }
-                GlassSurface(backdrop, focused = freeFocused, style = state.style(12, 0.85f),
-                    modifier = Modifier
-                        .focusRequester(firstFocus)
-                        .onFocusChanged { freeFocused = it.isFocused }
-                        .clickable { state.freeUpMemory() }) {
-                    Text("Free up memory", color = TEXT, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    var freeFocused by remember { mutableStateOf(false) }
+                    GlassSurface(backdrop, focused = freeFocused, style = state.style(12, 0.85f),
+                        modifier = Modifier
+                            .focusRequester(firstFocus)
+                            .onFocusChanged { freeFocused = it.isFocused }
+                            .clickable { state.freeUpMemory() }) {
+                        Text("Free up memory", color = TEXT, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+                    }
+                    var closeFocused by remember { mutableStateOf(false) }
+                    GlassSurface(backdrop, focused = closeFocused, style = state.style(12, 0.85f),
+                        modifier = Modifier
+                            .onFocusChanged { closeFocused = it.isFocused }
+                            .clickable { state.hideMemPanel() }) {
+                        Text("Close", color = DIM, fontSize = 12.sp,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+                    }
+                    LaunchedEffect(freeFocused, closeFocused) { state.memPanelFocused = freeFocused || closeFocused }
                 }
-                var closeFocused by remember { mutableStateOf(false) }
-                GlassSurface(backdrop, focused = closeFocused, style = state.style(12, 0.85f),
-                    modifier = Modifier
-                        .onFocusChanged { closeFocused = it.isFocused }
-                        .clickable { state.hideMemPanel() }) {
-                    Text("Close", color = DIM, fontSize = 12.sp,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
-                }
-                LaunchedEffect(freeFocused, closeFocused) { state.memPanelFocused = freeFocused || closeFocused }
             }
         }
     }
@@ -374,42 +398,43 @@ internal fun GetStartedDialog(backdrop: GraphicsLayer, state: HomeState, focus: 
         try { f.requestFocus() } catch (_: Throwable) {}
     }
     Box(Modifier.fillMaxSize().background(Color(0xB3000000))) {
-        Column(
-            Modifier
+        GlassSurface(
+            backdrop = backdrop,
+            style = state.style(20, 0.65f),
+            modifier = Modifier
                 .align(Alignment.Center)
                 .width(620.dp)
-                .background(Color(0xF2171A24), RoundedCornerShape(20.dp))
-                .border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(20.dp))
-                .padding(24.dp)
         ) {
-            Text("Get started with MoraTV", color = TEXT, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-            Spacer(Modifier.height(6.dp))
-            Text("Two quick steps to make MoraTV your home screen.", color = DIM, fontSize = 12.sp)
-            Spacer(Modifier.height(18.dp))
-            SetupStep(state, "1. Set as default launcher", "Make MoraTV your default home screen so the Home button opens MoraTV.",
-                "Set default launcher", state.isDefaultLauncher(), launcherFocus, state::setDefaultLauncher)
-            Spacer(Modifier.height(10.dp))
-            SetupStep(state, "2. Set Home button", "Enable the Home button service so MoraTV opens reliably when you press Home.",
-                "Set Home button", state.isHomeButtonEnabled(), homeFocus, state::setHomeButton)
-            Spacer(Modifier.height(20.dp))
-            Row(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
-                var laterFocused by remember { mutableStateOf(false) }
-                GlassSurface(backdrop, focused = laterFocused, style = state.style(12, 0.85f),
-                    modifier = Modifier
-                        .onFocusChanged { laterFocused = it.isFocused }
-                        .clickable { state.dismissGetStarted(false) }) {
-                    Text("Later", color = DIM, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp))
-                }
-                Spacer(Modifier.width(12.dp))
-                var doneFocused by remember { mutableStateOf(false) }
-                GlassSurface(backdrop, focused = doneFocused, style = state.style(12, 0.85f),
-                    modifier = Modifier
-                        .focusRequester(doneFocus)
-                        .onFocusChanged { doneFocused = it.isFocused }
-                        .clickable { state.dismissGetStarted(true) }) {
-                    Text("Done", color = TEXT, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
+            Column(Modifier.padding(24.dp)) {
+                Text("Get started with MoraTV", color = TEXT, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                Spacer(Modifier.height(6.dp))
+                Text("Two quick steps to make MoraTV your home screen.", color = DIM, fontSize = 12.sp)
+                Spacer(Modifier.height(18.dp))
+                SetupStep(backdrop, state, "1. Set as default launcher", "Make MoraTV your default home screen so the Home button opens MoraTV.",
+                    "Set default launcher", state.isDefaultLauncher(), launcherFocus, state::setDefaultLauncher)
+                Spacer(Modifier.height(10.dp))
+                SetupStep(backdrop, state, "2. Set Home button", "Enable the Home button service so MoraTV opens reliably when you press Home.",
+                    "Set Home button", state.isHomeButtonEnabled(), homeFocus, state::setHomeButton)
+                Spacer(Modifier.height(20.dp))
+                Row(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
+                    var laterFocused by remember { mutableStateOf(false) }
+                    GlassSurface(backdrop, focused = laterFocused, style = state.style(12, 0.85f),
+                        modifier = Modifier
+                            .onFocusChanged { laterFocused = it.isFocused }
+                            .clickable { state.dismissGetStarted(false) }) {
+                        Text("Later", color = DIM, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    var doneFocused by remember { mutableStateOf(false) }
+                    GlassSurface(backdrop, focused = doneFocused, style = state.style(12, 0.85f),
+                        modifier = Modifier
+                            .focusRequester(doneFocus)
+                            .onFocusChanged { doneFocused = it.isFocused }
+                            .clickable { state.dismissGetStarted(true) }) {
+                        Text("Done", color = TEXT, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
+                    }
                 }
             }
         }
@@ -418,6 +443,7 @@ internal fun GetStartedDialog(backdrop: GraphicsLayer, state: HomeState, focus: 
 
 @Composable
 private fun SetupStep(
+    backdrop: GraphicsLayer,
     state: HomeState,
     title: String,
     body: String,
@@ -426,27 +452,32 @@ private fun SetupStep(
     focus: FocusRequester,
     action: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().background(Color(0x10FFFFFF), RoundedCornerShape(14.dp))
-        .border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(14.dp)).padding(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, color = TEXT, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            if (completed) {
-                Spacer(Modifier.width(8.dp))
-                IconGlyph(Icon.CHECK, Color(0xFF7BE0A0), Modifier.size(14.dp))
+    GlassSurface(
+        backdrop = backdrop,
+        style = state.style(14, 0.8f),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, color = TEXT, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                if (completed) {
+                    Spacer(Modifier.width(8.dp))
+                    IconGlyph(Icon.CHECK, Color(0xFF7BE0A0), Modifier.size(14.dp))
+                }
             }
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(body, color = DIM, fontSize = 11.sp)
-        Spacer(Modifier.height(10.dp))
-        var focused by remember { mutableStateOf(false) }
-        GlassSurface(null, focused = focused, style = state.style(10, 0.85f),
-            modifier = Modifier
-                .focusRequester(focus)
-                .onFocusChanged { focused = it.isFocused }
-                .clickable(onClick = action)) {
-            Text(if (completed) "$button ✓" else button, color = if (completed) Color(0xFF7BE0A0) else TEXT,
-                fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
+            Spacer(Modifier.height(4.dp))
+            Text(body, color = DIM, fontSize = 11.sp)
+            Spacer(Modifier.height(10.dp))
+            var focused by remember { mutableStateOf(false) }
+            GlassSurface(backdrop, focused = focused, style = state.style(10, 0.85f),
+                modifier = Modifier
+                    .focusRequester(focus)
+                    .onFocusChanged { focused = it.isFocused }
+                    .clickable(onClick = action)) {
+                Text(if (completed) "$button ✓" else button, color = if (completed) Color(0xFF7BE0A0) else TEXT,
+                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
+            }
         }
     }
 }

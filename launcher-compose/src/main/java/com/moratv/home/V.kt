@@ -58,6 +58,7 @@ internal object V {
     val UI_THEMES: Array<Array<String>> = arrayOf(
         arrayOf("classic", "Classic"),
         arrayOf("frosted_glass", "Frosted Glass"),
+        arrayOf("liquid_glass", "Liquid Glass"),
     )
 
     // Kept as an alias for code that still says THEMES; these are accents, not UI themes.
@@ -66,18 +67,26 @@ internal object V {
     const val P_UI_THEME: String = "ui_theme"
     const val UI_CLASSIC: String = "classic"
     const val UI_FROSTED: String = "frosted_glass"
+    const val UI_LIQUID: String = "liquid_glass"
 
     private var uiTheme: String = UI_CLASSIC
     private var frosted: Boolean = false
 
     fun isFrosted(): Boolean = frosted
 
+    val isLiquid: Boolean
+        get() = UI_LIQUID == uiTheme
+
     val isGlass: Boolean
-        get() = frosted
+        get() = frosted || isLiquid
 
     fun uiThemeId(c: Context?): String {
         val pref = c?.let { U.prefs(it).getString(P_UI_THEME, UI_CLASSIC) } ?: UI_CLASSIC
-        return if (UI_FROSTED == pref) UI_FROSTED else UI_CLASSIC
+        return when (pref) {
+            UI_FROSTED -> UI_FROSTED
+            UI_LIQUID -> UI_LIQUID
+            else -> UI_CLASSIC
+        }
     }
 
     fun isChristmas(c: Context): Boolean =

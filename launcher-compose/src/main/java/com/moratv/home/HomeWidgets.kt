@@ -48,6 +48,7 @@ import android.view.KeyEvent as AKeyEvent
 import android.widget.ImageView
 import com.moratv.glass.GlassStyle
 import com.moratv.glass.GlassSurface
+import com.moratv.glass.GlowingRimGlassCard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -83,23 +84,40 @@ internal val GLASS_LINE: Color
 
 /** Dark, legible glass style so light hero artwork never washes out text or tiles. */
 internal fun HomeState.style(radius: Int = 16, dark: Float = 0.78f): GlassStyle =
-    if (V.isGlass) GlassStyle(
-        cornerRadius = radius.dp,
-        tint = Color(0xFFBFC7D6).copy(alpha = 0.18f),
-        edge = Color(0x80FFFFFF),
-        focusedEdge = Color(accent),
-        blurRadius = 48.dp,
-        refraction = 0.045f,
-        depth = 30.dp,
-        dispersion = 0.45f,
-    ) else GlassStyle(
-        cornerRadius = radius.dp,
-        tint = Color(0xFF1B1E28).copy(alpha = dark),
-        edge = Color(0x2EFFFFFF),
-        focusedEdge = Color(accent),
-        blurRadius = 26.dp,
-        refraction = 0.01f,
-    )
+    when {
+        V.isLiquid -> GlassStyle(
+            cornerRadius = radius.dp,
+            tint = Color(0xFFC4D0E3).copy(alpha = 0.16f),
+            edge = Color(0x22FFFFFF),
+            focusedEdge = Color(accent),
+            blurRadius = 36.dp,
+            refraction = 0.055f,
+            depth = 34.dp,
+            dispersion = 0.55f,
+            saturation = 1.22f,
+            brightness = 0.04f,
+        )
+        V.isGlass -> GlassStyle(
+            cornerRadius = radius.dp,
+            tint = Color(0xFFC4D0E3).copy(alpha = 0.16f),
+            edge = Color(0x22FFFFFF),
+            focusedEdge = Color(accent),
+            blurRadius = 36.dp,
+            refraction = 0f,
+            depth = 0.dp,
+            dispersion = 0f,
+            saturation = 1.05f,
+            brightness = 0.01f,
+        )
+        else -> GlassStyle(
+            cornerRadius = radius.dp,
+            tint = Color(0xFF1B1E28).copy(alpha = dark),
+            edge = Color(0x2EFFFFFF),
+            focusedEdge = Color(accent),
+            blurRadius = 26.dp,
+            refraction = 0.01f,
+        )
+    }
 
 @Composable
 internal fun AsyncBmp(
@@ -108,13 +126,17 @@ internal fun AsyncBmp(
     size: String = "w500",
     contentScale: ContentScale = ContentScale.Crop,
     modifier: Modifier = Modifier,
+    fallbackUrl: String? = null,
 ) {
     val context = LocalContext.current
-    var bmp by remember(url, widthPx, size) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(url, widthPx, size) {
-        if (url.isNullOrEmpty()) { bmp = null; return@LaunchedEffect }
+    var bmp by remember(url, fallbackUrl, widthPx, size) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(url, fallbackUrl, widthPx, size) {
+        if (url.isNullOrEmpty() && fallbackUrl.isNullOrEmpty()) { bmp = null; return@LaunchedEffect }
         val b = withContext(Dispatchers.IO) {
-            try { Img.loadSync(context.applicationContext, Img.sized(url, size), widthPx) } catch (_: Throwable) { null }
+            fun load(u: String?): Bitmap? = try {
+                if (u.isNullOrEmpty()) null else Img.loadSync(context.applicationContext, Img.sized(u, size), widthPx)
+            } catch (_: Throwable) { null }
+            load(url) ?: load(fallbackUrl)
         }
         bmp = b
     }
@@ -201,47 +223,51 @@ internal fun ContinueTile(
     }
     val pillShape = RoundedCornerShape(27.dp)
     val accent = Color(state.accent)
-    val bg = if (focused) accent.copy(alpha = 0.30f) else GLASS_FILL
-    val border = if (focused) accent else GLASS_LINE
     val mod = Modifier
         .height(54.dp)
-        .widthIn(min = 210.dp, max = 330.dp)
+        .widthIn(max = 520.dp)
         .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
         .onFocusChanged { if (it.isFocused) onFocus() }
-        .background(bg, pillShape)
-        .border(1.dp, border, pillShape)
         .dpadLongPress(onLongClick)
         .combinedClickable(onClick = onClick, onLongClick = onLongClick)
 
-    Row(mod.padding(start = 6.dp, end = 17.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(width = 74.dp, height = 42.dp).clip(RoundedCornerShape(21.dp)).background(Color(0x1AFFFFFF))) {
-            if (!art.isNullOrEmpty()) {
-                AsyncBmp(art, 160, "w500", modifier = Modifier.fillMaxSize())
-            } else if (appIcon != null) {
-                AsyncDrawable(appIcon, ContentScale.Fit, Modifier.fillMaxSize())
-            }
-            if (item.progress() > 0f) {
-                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(14.dp).background(
-                    Brush.verticalGradient(listOf(Color.Transparent, Color(0x8C000000)))
-                ))
-                Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = 13.dp, vertical = 5.dp).fillMaxWidth().height(2.dp)
-                    .background(Color(0x59FFFFFF), RoundedCornerShape(2.dp))) {
-                    Box(Modifier.fillMaxWidth(fraction = item.progress().coerceIn(0.01f, 1f)).fillMaxHeight()
-                        .background(accent, RoundedCornerShape(2.dp)))
+    GlassSurface(
+        backdrop = backdrop,
+        focused = focused,
+        style = state.style(27),
+        shape = pillShape,
+        modifier = mod,
+    ) {
+        Row(Modifier.fillMaxHeight().padding(start = 6.dp, end = 17.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(width = 74.dp, height = 42.dp).clip(RoundedCornerShape(21.dp)).background(Color(0x1AFFFFFF))) {
+                if (!art.isNullOrEmpty()) {
+                    AsyncBmp(art, 160, "w500", modifier = Modifier.fillMaxSize())
+                } else if (appIcon != null) {
+                    AsyncDrawable(appIcon, ContentScale.Fit, Modifier.fillMaxSize())
+                }
+                if (item.progress() > 0f) {
+                    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(14.dp).background(
+                        Brush.verticalGradient(listOf(Color.Transparent, Color(0x8C000000)))
+                    ))
+                    Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = 13.dp, vertical = 5.dp).fillMaxWidth().height(2.dp)
+                        .background(Color(0x59FFFFFF), RoundedCornerShape(2.dp))) {
+                        Box(Modifier.fillMaxWidth(fraction = item.progress().coerceIn(0.01f, 1f)).fillMaxHeight()
+                            .background(accent, RoundedCornerShape(2.dp)))
+                    }
                 }
             }
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.widthIn(max = 220.dp)) {
-            Text(item.title ?: "", color = TEXT, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(3.dp))
-            Text(sub, color = Color(0xB8F4F5F7), fontSize = 9.5.sp, fontWeight = FontWeight.Medium,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (appIcon != null) {
-            Spacer(Modifier.width(8.dp))
-            AsyncDrawable(appIcon, ContentScale.Fit, Modifier.size(19.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.widthIn(max = 380.dp)) {
+                Text(item.title ?: "", color = TEXT, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(3.dp))
+                Text(sub, color = Color(0xB8F4F5F7), fontSize = 9.5.sp, fontWeight = FontWeight.Medium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (appIcon != null) {
+                Spacer(Modifier.width(8.dp))
+                AsyncDrawable(appIcon, ContentScale.Fit, Modifier.size(19.dp))
+            }
         }
     }
 }
@@ -271,17 +297,26 @@ internal fun ServiceTile(
         .dpadLongPress(onLongClick)
         .combinedClickable(onClick = onClick, onLongClick = onLongClick)
 
-    Box(mod.clip(RoundedCornerShape(12.dp))) {
-        Box(Modifier.fillMaxSize().background(
-            Brush.linearGradient(listOf(Color(U.mix(svc.color, 0xFF000000.toInt(), 0.55f)), Color(0xFF08090C)))
-        ))
-        Text(svc.name ?: svc.key, color = TEXT, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold,
-            modifier = Modifier.align(Alignment.Center), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        AsyncBmp(svc.cover, 240, "w500", modifier = Modifier.fillMaxSize())
-        if (focused) {
-            ServiceGif(Streaming.gif(svc.key))
+    GlowingRimGlassCard(
+        backdrop = backdrop,
+        focused = focused,
+        accentColor = accent,
+        cornerRadius = 12.dp,
+        flat = V.isGlass && !V.isLiquid,
+        showBorder = false,
+        modifier = mod,
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().background(
+                Brush.linearGradient(listOf(Color(U.mix(svc.color, 0xFF000000.toInt(), 0.55f)).copy(alpha = 0.65f), Color(0x8808090C)))
+            ))
+            Text(svc.name ?: svc.key, color = TEXT, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.align(Alignment.Center), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            AsyncBmp(svc.cover, 240, "w500", modifier = Modifier.fillMaxSize(), fallbackUrl = svc.logo)
+            if (focused) {
+                ServiceGif(Streaming.gif(svc.key))
+            }
         }
-        FocusRing(focused, 12.dp, accent)
     }
 }
 
@@ -297,7 +332,9 @@ private fun ServiceGif(url: String?) {
             Anim.load(context, url, 240, 135) { d ->
                 if (iv.tag != url) return@load
                 iv.setImageDrawable(d)
-                if (d is AnimatedImageDrawable) { try { d.start() } catch (_: Throwable) {} }
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P && d is AnimatedImageDrawable) {
+                    try { d.start() } catch (_: Throwable) {}
+                }
                 iv.animate().alpha(1f).setDuration(220).start()
             }
         },
@@ -321,13 +358,22 @@ internal fun LiveTile(
         .onFocusChanged { if (it.isFocused) onFocus() }
         .dpadLongPress(onLongClick)
         .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-    Box(mod.clip(RoundedCornerShape(12.dp))) {
-        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF7A1420), Color(0xFF1A0A0E)))))
-        Column(Modifier.align(Alignment.CenterStart).padding(start = 14.dp)) {
-            Text("● Live", color = Color(0xFFFF6B6B), fontSize = 8.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text("TV Guide", color = TEXT, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+
+    GlowingRimGlassCard(
+        backdrop = backdrop,
+        focused = focused,
+        accentColor = Color(0xFFFF6B6B),
+        cornerRadius = 12.dp,
+        flat = V.isGlass && !V.isLiquid,
+        modifier = mod,
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xCC7A1420), Color(0x881A0A0E)))))
+            Column(Modifier.align(Alignment.CenterStart).padding(start = 14.dp)) {
+                Text("● Live", color = Color(0xFFFF6B6B), fontSize = 8.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text("TV Guide", color = TEXT, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            }
         }
-        FocusRing(focused, 12.dp, Color(state.accent))
     }
 }
 
@@ -348,22 +394,29 @@ internal fun AppTile(
         .onFocusChanged { if (it.isFocused) onFocus() }
         .dpadLongPress(onLongClick)
         .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-    Box(mod.clip(RoundedCornerShape(12.dp))) {
-        if (app.banner != null) {
-            Box(Modifier.fillMaxSize().background(Color(0xFF1A1C22)))
-            AsyncDrawable(app.banner, ContentScale.Crop, Modifier.fillMaxSize())
-        } else {
-            Box(Modifier.fillMaxSize().background(
-                Brush.linearGradient(listOf(Color(U.mix(app.color, 0xFFFFFFFF.toInt(), 0.1f)), Color(U.mix(app.color, 0xFF000000.toInt(), 0.5f))))
-            ))
-            if (app.icon != null) {
-                AsyncDrawable(app.icon, ContentScale.Fit, Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(26.dp))
+
+    GlassSurface(
+        backdrop = backdrop,
+        focused = focused,
+        style = state.style(12),
+        modifier = mod,
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            if (app.banner != null) {
+                Box(Modifier.fillMaxSize().background(Color(0x661A1C22)))
+                AsyncDrawable(app.banner, ContentScale.Crop, Modifier.fillMaxSize())
+            } else {
+                Box(Modifier.fillMaxSize().background(
+                    Brush.linearGradient(listOf(Color(U.mix(app.color, 0xFFFFFFFF.toInt(), 0.1f)).copy(alpha = 0.65f), Color(U.mix(app.color, 0xFF000000.toInt(), 0.5f)).copy(alpha = 0.65f)))
+                ))
+                if (app.icon != null) {
+                    AsyncDrawable(app.icon, ContentScale.Fit, Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(26.dp))
+                }
+                Text(app.label ?: app.pkg ?: "App", color = TEXT, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(start = 5.dp, end = 5.dp, bottom = 7.dp),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text(app.label ?: app.pkg ?: "App", color = TEXT, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(start = 5.dp, end = 5.dp, bottom = 7.dp),
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        FocusRing(focused, 12.dp, Color(state.accent))
     }
 }
 
@@ -378,23 +431,26 @@ internal fun AllAppsTile(
     onLongClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(12.dp)
-    Box(
-        modifier = Modifier
-            .size(width = 112.dp, height = 63.dp)
-            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .onFocusChanged { if (it.isFocused) onFocus() }
-            .clip(shape)
-            .background(GLASS_FILL, shape)
-            .border(1.dp, GLASS_LINE, shape)
-            .dpadLongPress(onLongClick)
+    val mod = Modifier
+        .size(width = 112.dp, height = 63.dp)
+        .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+        .onFocusChanged { if (it.isFocused) onFocus() }
+        .dpadLongPress(onLongClick)
         .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+
+    GlowingRimGlassCard(
+        backdrop = backdrop,
+        focused = focused,
+        accentColor = Color(state.accent),
+        cornerRadius = 12.dp,
+        flat = V.isGlass && !V.isLiquid,
+        modifier = mod,
     ) {
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             IconGlyph(Icon.GRID4, Color(state.accent), Modifier.size(26.dp))
             Spacer(Modifier.width(9.dp))
             Text("All apps", color = TEXT, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
         }
-        FocusRing(focused, 12.dp, Color(state.accent))
     }
 }
 
@@ -419,7 +475,6 @@ internal fun AddonPosterTile(
         }
         resolved = if (!p.isNullOrEmpty()) p else null
     }
-    val art = resolved ?: fallback
     val showTitle = state.prefs.getBoolean("addon_poster_title", true)
     val mod = Modifier
         .size(width = 80.dp, height = 120.dp)
@@ -429,10 +484,8 @@ internal fun AddonPosterTile(
 
     GlassSurface(backdrop, focused = focused, style = state.style(6, 0.9f), modifier = mod) {
         Box(Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp))) {
-            if (!resolved.isNullOrEmpty()) {
-                AsyncBmp(resolved, 160, "w342", modifier = Modifier.fillMaxSize())
-            } else if (!fallback.isNullOrEmpty()) {
-                AsyncBmp(fallback, 160, "w342", modifier = Modifier.fillMaxSize())
+            if (!resolved.isNullOrEmpty() || !fallback.isNullOrEmpty()) {
+                AsyncBmp(resolved, 160, "w342", modifier = Modifier.fillMaxSize(), fallbackUrl = fallback)
             }
             if (showTitle) {
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(48.dp).background(
