@@ -15,7 +15,7 @@ https://github.com/andreasmasieh/MoraTV/raw/main/screenshots/moratv-demo.mp4
 
 ## What's inside
 
-**MoraTV launcher** (`launcher/`) is the Android app that replaces the TV's home screen.
+**MoraTV launcher** (`launcher-compose/`) is the Android app that replaces the TV's home screen. The `launcher/` folder contains shared launcher assets and helper build scripts.
 - Built for remote control, with large artwork, clear focus states, and horizontal rows for browsing.
 - **Continue Watching** shows Nuvio progress and remaining time, so you can pick up where you left off.
 - **Streaming Services** opens Nuvio-powered pages for services such as Netflix and Prime Video, with featured titles and movie and series collections. Selecting a title opens it in Nuvio.
@@ -63,11 +63,11 @@ Your keys only go into `windows/config.bat` on your PC and into your own addon l
 
 ## Building the APK
 
-GitHub Actions builds it on every change (Releases → latest). Locally: `launcher/build.sh` (JDK 17, Android SDK build-tools + platform 30; no Gradle).
+GitHub Actions builds it on every change (Releases → latest). Locally: `launcher/build.sh` (or `.\gradlew :launcher-compose:assembleDebug` on Windows / `./gradlew :launcher-compose:assembleDebug` on macOS/Linux). Requires JDK 17+ and the Android SDK (Gradle handles the Kotlin/Compose build).
 
 `launcher/kit.keystore` is a public signing key so everyone's builds can update each other. Only install APKs from this repo or ones you built yourself.
 
-The standalone [`liquid-glass`](liquid-glass/README.md) renderer is included in the launcher build. The combined launcher is distributed under GPL-3.0-only; see [`launcher/LICENSE`](launcher/LICENSE). The license text is packaged in [`launcher/assets/licenses/GPL-3.0.txt`](launcher/assets/licenses/GPL-3.0.txt). Other repository content remains under the root MIT license unless a file or subproject states otherwise.
+The combined launcher is distributed under GPL-3.0-only; see [`launcher/LICENSE`](launcher/LICENSE). The license text is packaged in [`launcher/assets/licenses/GPL-3.0.txt`](launcher/assets/licenses/GPL-3.0.txt). Other repository content remains under the root MIT license unless a file or subproject states otherwise.
 
 ## Credits
 

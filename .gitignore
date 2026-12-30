@@ -9,6 +9,7 @@ launcher/build/
 # IDE
 .idea/
 *.iml
+.run/
 
 # signing
 *.keystore
@@ -16,3 +17,10 @@ launcher/build/
 
 # local temp
 shot_blob.png
+
+# Gradle / Android local
+.gradle/
+.kotlin/
+local.properties
+**/build/
+.cxx/
