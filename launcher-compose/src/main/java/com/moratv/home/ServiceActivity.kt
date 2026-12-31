@@ -4,32 +4,45 @@ import android.graphics.Bitmap
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.moratv.glass.GlassBackdrop
 import com.moratv.glass.rememberGlassBackdrop
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class ServiceActivity : ComponentActivity() {
@@ -37,133 +50,256 @@ class ServiceActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         U.init(this); V.init(this)
         val key = intent.getStringExtra("service") ?: ""
-        setContent { ServiceScreen(key = key, onBack = { finish() }) }
+        setContent { ServiceScreen(key = key) }
     }
 }
 
 @Composable
-private fun ServiceScreen(key: String, onBack: () -> Unit) {
+private fun ServiceScreen(key: String) {
     val context = LocalContext.current
     val backdrop = rememberGlassBackdrop()
     val svc = remember(key) { Streaming.find(key) }
     var rows by remember { mutableStateOf<List<Streaming.Row>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
-    var focused by remember { mutableStateOf("back") }
+    var focusedId by remember { mutableStateOf<String?>(null) }
+    var focusCandidate by remember { mutableStateOf<ContinueWatchlist.Item?>(null) }
     var hero by remember { mutableStateOf<ContinueWatchlist.Item?>(null) }
+    val firstTileFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(key) {
         loading = true
-        withContext(Dispatchers.IO) {
-            try {
-                Streaming.load(context.applicationContext, key) { r ->
-                    val list = r?.toList() ?: emptyList()
-                    U.MAIN.post {
-                        rows = list
-                        loading = false
-                        if (hero == null) hero = list.firstOrNull()?.items?.firstOrNull()
-                    }
-                }
-            } catch (_: Throwable) {
-                U.MAIN.post { loading = false }
+        try {
+            Streaming.load(context.applicationContext, key) { loaded ->
+                val list = loaded?.toList() ?: emptyList()
+                rows = list
+                loading = false
+                val first = list.firstOrNull()?.items?.firstOrNull()
+                hero = first
+                focusCandidate = first
+                focusedId = if (first == null) null else "r0-0"
             }
+        } catch (_: Throwable) {
+            loading = false
         }
+    }
+
+    LaunchedEffect(focusCandidate) {
+        val item = focusCandidate ?: return@LaunchedEffect
+        delay(220)
+        hero = item
+    }
+
+
+    LaunchedEffect(rows) {
+        if (rows.none { it.items.isNotEmpty() }) return@LaunchedEffect
+        withFrameNanos { }
+        try { firstTileFocusRequester.requestFocus() } catch (_: IllegalStateException) { }
     }
 
     Box(Modifier.fillMaxSize()) {
         GlassBackdrop(backdrop, Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF17131F), Color(0xFF241A35), Color(0xFF0F1116)))))
-            val h = hero
-            val art = h?.art() ?: h?.posterTall ?: h?.poster
-            if (!art.isNullOrEmpty()) AsyncBackdrop(art)
-            Box(Modifier.fillMaxSize().background(Color(0x66000000)))
+            Box(Modifier.fillMaxSize().background(Color(V.BG)))
+            Box(
+                Modifier.align(Alignment.TopEnd).width(640.dp).height(292.dp)
+            ) {
+                val art = hero?.art()?.takeIf { it.isNotEmpty() } ?: svc.hero
+                if (!art.isNullOrEmpty()) AsyncBackdrop(art, Modifier.fillMaxSize())
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.horizontalGradient(
+                            0f to Color(V.BG),
+                            0.36f to Color(V.BG).copy(alpha = 0.78f),
+                            0.72f to Color(V.BG).copy(alpha = 0.18f),
+                            1f to Color.Transparent,
+                        )
+                    )
+                )
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            0f to Color(V.BG).copy(alpha = 0.56f),
+                            0.22f to Color.Transparent,
+                            0.64f to Color.Transparent,
+                            1f to Color(V.BG),
+                        )
+                    )
+                )
+            }
         }
-        Column(Modifier.fillMaxSize().padding(start = 56.dp, end = 56.dp, top = 40.dp, bottom = 24.dp)) {
+
+        Column(
+            Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = 34.dp).widthIn(max = 400.dp)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                GenTvOrSurface(backdrop, radius = 14.dp, focused = focused == "back", style = themeGlassStyle(14.dp, Color(V.accent())),
-                    modifier = Modifier.onFocusChanged { if (it.isFocused) focused = "back" }.clickable { onBack() }) {
-                    Text("Back", color = Color.White, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+                Box(
+                    Modifier.size(width = 64.dp, height = 36.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(svc.color))
+                ) {
+                    AsyncBmp(svc.cover, 140, "w500", modifier = Modifier.fillMaxSize(), fallbackUrl = svc.logo)
                 }
-                Spacer(Modifier.width(16.dp))
-                Text(svc?.name ?: "Service", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
-                Spacer(Modifier.width(16.dp))
-                if (loading) Text("Loading…", color = Color(0xAAFFFFFF), fontSize = 12.sp)
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text(svc.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("ON NUVIO", color = Color.White.copy(alpha = 0.62f), fontSize = 7.5.sp, fontWeight = FontWeight.Bold)
+                }
             }
 
-            Spacer(Modifier.height(20.dp))
-            val h = hero
-            if (h != null) {
-                GenTvOrSurface(backdrop, radius = 16.dp, focused = focused == "hero", style = themeGlassStyle(16.dp, Color(V.accent())).copy(tint = Color(0x55323640)),
-                    modifier = Modifier.fillMaxWidth().height(120.dp).onFocusChanged { if (it.isFocused) focused = "hero" }.clickable { ContinueWatchlist.open(context, h) }) {
-                    Row(Modifier.fillMaxSize().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(h.title ?: "", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Spacer(Modifier.height(6.dp))
-                            val meta = listOfNotNull(h.year?.takeIf { it.isNotBlank() }, h.rating?.takeIf { it.isNotBlank() }).joinToString(" • ")
-                            if (meta.isNotEmpty()) Text(meta, color = Color(0xCCFFFFFF), fontSize = 12.sp)
-                            val desc = h.desc ?: h.longDesc
-                            if (!desc.isNullOrEmpty()) Text(desc, color = Color(0xCCFFFFFF), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
-                        Spacer(Modifier.width(16.dp))
-                        Text("Play / Open", color = Color.White, fontSize = 13.sp, modifier = Modifier.background(Color(0x33FFFFFF), RoundedCornerShape(10.dp)).padding(horizontal = 14.dp, vertical = 10.dp))
-                    }
-                }
-                Spacer(Modifier.height(18.dp))
+            val item = hero
+            val kicker = when {
+                item == null -> "Streaming on Nuvio"
+                item.type == "series" -> "Series"
+                else -> "Film"
             }
+            Text(
+                kicker.uppercase(), color = Color(V.accent()), fontSize = 8.5.sp,
+                fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 26.dp)
+            )
+            Spacer(Modifier.height(8.dp))
+            if (item == null) {
+                Text(
+                    svc.name, color = Color.White, fontSize = 32.sp,
+                    fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis
+                )
+            } else {
+                Text(
+                    item.title.orEmpty(), color = Color.White, fontSize = 30.sp,
+                    fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 380.dp)
+                )
+                val meta = item.meta()
+                if (meta.isNotBlank()) {
+                    Text(
+                        meta, color = Color.White.copy(alpha = 0.82f), fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 10.dp)
+                    )
+                }
+                val description = item.desc ?: item.longDesc
+                if (!description.isNullOrBlank()) {
+                    Text(
+                        description, color = Color.White.copy(alpha = 0.75f), fontSize = 10.5.sp,
+                        lineHeight = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 380.dp).padding(top = 8.dp)
+                    )
+                }
+            }
+        }
 
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                rows.forEachIndexed { ri, row ->
-                    Text(row.title ?: "", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(8.dp))
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        val items = row.items ?: emptyList<ContinueWatchlist.Item>()
-                        items.forEachIndexed { i, item ->
-                            val id = "r$ri-$i"
-                            ServicePosterTile(backdrop, item, focused == id, onFocus = { focused = id; hero = item }) {
-                                ContinueWatchlist.open(context, item)
+        Column(
+            Modifier.align(Alignment.TopStart).fillMaxSize().padding(top = 260.dp)
+                .verticalScroll(rememberScrollState())
+        ) {
+            Column(Modifier.padding(start = 48.dp, end = 48.dp, top = 6.dp, bottom = 160.dp)) {
+                if (loading) {
+                    Text("Loading ${svc.name}…", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
+                } else if (rows.isEmpty()) {
+                    Text(
+                        "Couldn't load ${svc.name} right now. Check the internet connection.",
+                        color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp
+                    )
+                }
+                rows.forEachIndexed { rowIndex, row ->
+                    if (row.items.isNotEmpty()) {
+                        Text(
+                            row.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(top = if (rowIndex == 0) 0.dp else 10.dp)
+                        )
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 6.dp)
+                                .padding(top = 8.dp, bottom = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            row.items.forEachIndexed { itemIndex, poster ->
+                                val id = "r$rowIndex-$itemIndex"
+                                ServicePosterTile(
+                                    backdrop = backdrop,
+                                    item = poster,
+                                    focused = focusedId == id,
+                                    focusRequester = if (rowIndex == 0 && itemIndex == 0) firstTileFocusRequester else null,
+                                    onFocus = {
+                                        focusedId = id
+                                        focusCandidate = poster
+                                    },
+                                    onClick = { ContinueWatchlist.open(context, poster) },
+                                )
                             }
                         }
                     }
-                    Spacer(Modifier.height(18.dp))
                 }
-                if (!loading && rows.isEmpty()) {
-                    Text("No items loaded. Check connection or TMDB key in settings.", color = Color(0xCCFFFFFF), fontSize = 13.sp)
-                }
-                Spacer(Modifier.height(24.dp))
             }
         }
     }
 }
 
 @Composable
-private fun ServicePosterTile(backdrop: androidx.compose.ui.graphics.layer.GraphicsLayer, item: ContinueWatchlist.Item, focused: Boolean, onFocus: () -> Unit, onClick: () -> Unit) {
-    val art = item.posterTall ?: item.poster ?: item.thumb
-    GenTvOrTile(backdrop, radius = 10.dp, focused = focused, style = themeGlassStyle(10.dp, Color(V.accent())).copy(tint = Color(0x5530343C)),
-        modifier = Modifier.size(width = 110.dp, height = 165.dp).onFocusChanged { if (it.isFocused) onFocus() }.clickable(onClick = onClick)) {
-        Box(Modifier.fillMaxSize()) {
-            AsyncBmp(art, 220)
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x00000000), Color(0xAA000000)))))
-            Text(item.title ?: "", color = Color.White, fontSize = 10.sp, modifier = Modifier.align(Alignment.BottomStart).padding(8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+@OptIn(ExperimentalFoundationApi::class)
+private fun ServicePosterTile(
+    backdrop: androidx.compose.ui.graphics.layer.GraphicsLayer,
+    item: ContinueWatchlist.Item,
+    focused: Boolean,
+    focusRequester: FocusRequester?,
+    onFocus: () -> Unit,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(8.dp)
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    val coroutineScope = rememberCoroutineScope()
+    val scale by animateFloatAsState(targetValue = if (focused) if (V.isLiquid) 1.015f else 1.04f else 1f, label = "posterFocusScale")
+    val art = item.posterTall ?: item.cardArt()
+    GenTvOrTile(
+        backdrop = backdrop,
+        radius = 8.dp,
+        focused = focused,
+        style = themeGlassStyle(8.dp, Color(V.accent())).copy(tint = Color(0xFF181A20)),
+        modifier = Modifier
+            .size(width = 88.dp, height = 132.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .bringIntoViewRequester(bringIntoViewRequester)
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .onFocusChanged {
+                if (it.isFocused) {
+                    onFocus()
+                    coroutineScope.launch { bringIntoViewRequester.bringIntoView() }
+                }
+            }
+            .clickable(onClick = onClick),
+    ) {
+        Box(Modifier.fillMaxSize().background(Color(0xFF181A20))) {
+            AsyncPoster(art, item.title.orEmpty())
+            if (focused) Box(Modifier.fillMaxSize().border(1.5.dp, Color.White, shape))
         }
     }
 }
 
 @Composable
-private fun AsyncBackdrop(url: String) {
+private fun AsyncBackdrop(url: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var bmp by remember(url) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(url) { bmp = withContext(Dispatchers.IO) { try { Img.loadSync(context.applicationContext, Img.sized(url, "w1280"), 960) } catch (_: Throwable) { null } } }
     val b = bmp
-    if (b != null) Image(bitmap = b.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), alpha = 0.55f)
+    if (b != null) Image(bitmap = b.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier, alpha = 0.88f)
 }
 
 @Composable
-private fun AsyncBmp(url: String?, width: Int) {
+private fun AsyncPoster(url: String?, title: String) {
     val context = LocalContext.current
     var bmp by remember(url) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(url) {
-        if (url.isNullOrEmpty()) return@LaunchedEffect
-        bmp = withContext(Dispatchers.IO) { try { Img.loadSync(context.applicationContext, Img.sized(url, "w342"), width) } catch (_: Throwable) { null } }
+        bmp = if (url.isNullOrEmpty()) null else withContext(Dispatchers.IO) {
+            try { Img.loadSync(context.applicationContext, Img.sized(url, "w342"), 220) } catch (_: Throwable) { null }
+        }
     }
-    val b = bmp
-    if (b != null) Image(bitmap = b.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+    val image = bmp
+    Box(Modifier.fillMaxSize()) {
+        if (image != null) {
+            Image(bitmap = image.asImageBitmap(), contentDescription = title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else {
+            Text(
+                title, color = Color.White.copy(alpha = 0.8f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 6.dp)
+            )
+        }
+    }
 }

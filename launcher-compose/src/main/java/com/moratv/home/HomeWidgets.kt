@@ -461,6 +461,8 @@ internal fun AllAppsTile(
         .onFocusChanged { if (it.isFocused) onFocus() }
         .dpadLongPress(onLongClick)
         .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+    val iconType = if (V.isGlass) Icon.GRID4 else Icon.APPS
+    val iconSize = if (V.isGlass) 26.dp else 34.dp
 
     GlowingRimGlassCard(
         backdrop = backdrop,
@@ -473,7 +475,7 @@ internal fun AllAppsTile(
         modifier = mod,
     ) {
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-            IconGlyph(Icon.GRID4, Color(state.accent), Modifier.size(26.dp))
+            IconGlyph(iconType, Color(state.accent), Modifier.size(iconSize))
             Spacer(Modifier.width(9.dp))
             Text("All apps", color = TEXT, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
         }

@@ -41,7 +41,6 @@ internal fun HomeTopBar(
     val edge = state.edge.dp
     val accent = Color(state.accent)
     val moraFocus = registerFocus("topbar:mora")
-    val liveFocus = registerFocus("topbar:live")
     val updateFocus = registerFocus("topbar:update")
     val memoryFocus = registerFocus("topbar:memory")
     val privacyFocus = registerFocus("topbar:privacy")
@@ -58,7 +57,7 @@ internal fun HomeTopBar(
         Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
             TopPill(backdrop, state, radius = 17, height = 34.dp, startPad = 12.dp, endPad = 12.dp,
                 focusRequester = moraFocus,
-                rightFocus = liveFocus,
+                rightFocus = if (state.updateAvailable) updateFocus else memoryFocus,
                 onTopFocus = { onFocused("topbar:mora") }, onClick = {
                 state.activity.startActivity(Intent(state.activity, SettingsActivity::class.java))
             }) {
@@ -67,16 +66,6 @@ internal fun HomeTopBar(
                 Text("MoraTV", color = TEXT, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp)
                 Spacer(Modifier.width(6.dp))
                 IconGlyph(Icon.CHEVRON_DOWN, TEXT, Modifier.size(11.dp))
-            }
-            Spacer(Modifier.width(8.dp))
-            TopPill(backdrop, state, radius = 17, height = 34.dp, startPad = 12.dp, endPad = 12.dp,
-                focusRequester = liveFocus,
-                leftFocus = moraFocus,
-                rightFocus = if (state.updateAvailable) updateFocus else memoryFocus,
-                onTopFocus = { onFocused("topbar:live") }, onClick = {
-                state.activity.startActivity(Intent(state.activity, GuideActivity::class.java))
-            }) {
-                Text("● Live TV", color = Color(0xFFFF6B6B), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
             }
             Spacer(Modifier.width(18.dp))
             Text(state.clock, color = TEXT, fontSize = 17.sp, letterSpacing = 0.34.sp)
@@ -96,7 +85,7 @@ internal fun HomeTopBar(
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
             if (state.updateAvailable) {
                 TopPill(backdrop, state, radius = 15, height = 30.dp, startPad = 10.dp, endPad = 12.dp,
-                    focusRequester = updateFocus, leftFocus = liveFocus, rightFocus = memoryFocus,
+                    focusRequester = updateFocus, leftFocus = moraFocus, rightFocus = memoryFocus,
                     onTopFocus = { onFocused("topbar:update") }, onClick = { state.showUpdateDialog() }) {
                     Text("✨ Update", color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
@@ -105,7 +94,7 @@ internal fun HomeTopBar(
             var memFocused by remember { mutableStateOf(false) }
             TopPill(backdrop, state, radius = 15, height = 30.dp, startPad = 12.dp, endPad = 12.dp,
                 focusRequester = memoryFocus,
-                leftFocus = if (state.updateAvailable) updateFocus else liveFocus,
+                leftFocus = if (state.updateAvailable) updateFocus else moraFocus,
                 rightFocus = privacyFocus,
                 onFocus = { memFocused = it },
                 onTopFocus = { onFocused("topbar:memory") },
