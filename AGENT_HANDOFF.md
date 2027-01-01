@@ -95,13 +95,14 @@ The UI theme selector offers **Classic** and **Frosted Glass** (stored as `class
 - MoraTV release signing:
   - The release keystore at `launcher/kit.keystore` is private and excluded from Git; never include it or signing passwords in a public commit or release source tree.
   - `launcher-compose/build.gradle.kts` reads `MORATV_KEY_ALIAS`, `MORATV_KEYSTORE_PASSWORD`, and `MORATV_KEY_PASSWORD` from the local process environment. Debug builds do not need release-signing credentials.
-  - The v1.1.0-beta candidate uses `versionCode = 14` and `versionName = "1.1.0-beta"`; its signer SHA-256 is `c59871240702b7aee4587ae657747b45bbda7bc62e2028e15b8bfec3f61432ed`.
+  - Published prerelease [v1.1.0-beta](https://github.com/andreasmasieh/MoraTV/releases/tag/v1.1.0-beta) uses `versionCode = 14` and `versionName = "1.1.0-beta"`; its signer SHA-256 is `c59871240702b7aee4587ae657747b45bbda7bc62e2028e15b8bfec3f61432ed`.
   - The older Horizon keystore is present in already-published Git history; that public history was not rewritten. The MoraTV release key is distinct and must remain local-only.
-  - Candidate APK SHA-256: `690750f7277e19d84d6b95b96409bbfd7e0f11675e0b5b7b23f921f57f1122cb`; installed and launched successfully on `emulator-5554` with version code 14. The physical TV was not touched.
+  - Published asset `MoraTV-v1.1.0-beta.apk` has SHA-256 `690750f7277e19d84d6b95b96409bbfd7e0f11675e0b5b7b23f921f57f1122cb`; it installed and launched successfully on `emulator-5554`. The physical TV was not touched.
 
 ## Open Blockers / Known Issues
 
-- The pre-sanitization local history contained the MoraTV release keystore and hardcoded signing password; it must not be published. Publish only a sanitized snapshot based on public `moratv/main`. The older Horizon keystore already exists in public history, which is not rewritten here.
+- Sanitized source commit `36a6ce1` is published on `moratv/main` without the MoraTV release keystore or hardcoded password. The push used `[skip ci]` so it did not run the debug workflow that replaces `latest`; the older Horizon keystore remains in existing public history.
+- GitHub currently has no release named `latest`; setup instructions that point users to that channel will not find an asset until a stable release is published.
 - The Android 16 TV emulator (`Television_4K`, `emulator-5554`) has MoraTV `versionCode 14`, `versionName 1.1.0-beta` installed and launched. The physical TV was not touched.
 - Physical Google TV (`192.168.1.7:5555`, Android 12): the Frosted Glass Settings panel is rendered in-process on Home (inside `MainActivity` `HomeScreen`) using Home's captured backdrop layer with `GlassBackdropBlur`, so it does not depend on the TV system's window blur (`FLAG_BLUR_BEHIND` is ignored because `mBlurEnabled=false` in SurfaceFlinger); external launches of `SettingsActivity` still work through the trampoline intent. Full visual checks and 2 GiB performance benchmarks remain open.
 
@@ -112,7 +113,7 @@ The UI theme selector offers **Classic** and **Frosted Glass** (stored as `class
 - **Low-memory optimization validation:** The latest changes were included in that release build. Runtime/performance benchmarking on the physical 2 GiB TV was not performed.
 - **Debug build:** `:launcher-compose:compileDebugKotlin` and `:launcher-compose:assembleDebug` passed.
 - **Release signing / build:** `:launcher-compose:assembleRelease` passed; `apksigner verify --verbose --print-certs` confirmed signer `CN=MoraTV` with certificate SHA-256 `c59871240702b7aee4587ae657747b45bbda7bc62e2028e15b8bfec3f61432ed`. The uploaded release asset digest matches the local APK (`sha256:666222604613417a8ea5408f8bf91be330e3508bb340faa324b0eb887a582576`).
-- **Diff check:** `git diff --check` passed for the current effect/settings changes and handoff update.
+- **Diff check:** Release-specific files passed `git diff --check`; the full source snapshot reported one trailing blank line at `HomeState.kt:1204`.
 - **Manual coverage gap:** Pin/unpin and homepage reorder were not all re-exercised end-to-end in the latest pass.
 
 ## Verification Commands
